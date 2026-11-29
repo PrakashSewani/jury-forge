@@ -1,7 +1,16 @@
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
-import { type AppComponents, buildAppServer, buildSetupServer, type OriginPort } from './http.ts';
+import {
+  type AppComponents,
+  buildAppServer,
+  buildSetupServer,
+  isLoopbackHost,
+  type OriginPort,
+  SETUP_BODY_LIMIT,
+  type SetupPort,
+} from './http.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
+import { SetupProblem } from './setup-service.ts';
 
 const logger = pino({ level: 'silent' });
 const allOk: AppComponents = { database: 'ok', migrations: 'ok', queue: 'ok', master_key: 'ok' };
@@ -111,6 +120,34 @@ describe('app server: health', () => {
     expect(response.statusCode).toBe(503);
     expect(response.json()).toMatchObject({ status: 'not_ready', components });
     await app.close();
+  });
+
+  it('reports the setup state and a token pause in /readyz without failing it', async () => {
+    const paused = { state: 'uninitialized' as const, token_paused_until: '2026-11-29T00:15:00Z' };
+    const ok = buildAppServer({
+      logger,
+      readiness: async () => allOk,
+      origin: fakeOrigin(),
+      setup: async () => paused,
+    });
+    const response = await ok.inject({ method: 'GET', url: '/readyz' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().setup).toEqual(paused);
+    await ok.close();
+
+    const failing = buildAppServer({
+      logger,
+      readiness: async () => allOk,
+      origin: fakeOrigin(),
+      setup: async () => {
+        throw new Error('secret detail');
+      },
+    });
+    const broken = await failing.inject({ method: 'GET', url: '/readyz' });
+    expect(broken.statusCode).toBe(200);
+    expect(broken.json().setup).toEqual({ state: 'error' });
+    expect(broken.body).not.toContain('secret detail');
+    await failing.close();
   });
 
   it('answers /readyz with 503 when the origin setting cannot be read, without the error text', async () => {
@@ -269,11 +306,159 @@ describe('app server: Host pinning (ADR-0021)', () => {
 });
 
 describe('setup server', () => {
-  it('answers /healthz and nothing else yet', async () => {
-    const app = buildSetupServer({ logger });
+  type Call = { route: string; body: unknown; ip: string };
+  function fakeSetup(failure?: Error): SetupPort & { calls: Call[] } {
+    const calls: Call[] = [];
+    const answer = async <T>(route: string, body: unknown, ip: string, value: T): Promise<T> => {
+      calls.push({ route, body, ip });
+      if (failure !== undefined) throw failure;
+      return value;
+    };
+    return {
+      calls,
+      status: () => answer('status', undefined, '', { state: 'uninitialized' } as never),
+      activate: (body, context) =>
+        answer('token', body, context.ip, { state: 'bootstrapping', next_step: 'origin' } as never),
+      setOrigin: (body, context) => answer('origin', body, context.ip, { changed: true } as never),
+    };
+  }
+
+  it('answers /healthz and the setup API, and nothing else', async () => {
+    const app = buildSetupServer({ logger, setup: fakeSetup() });
     expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/readyz' })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/setup' })).statusCode).toBe(404);
+    const state = await app.inject({ method: 'GET', url: '/setup/api/state' });
+    expect(state.statusCode).toBe(200);
+    expect(state.headers['cache-control']).toBe('no-store');
+    expect(state.json()).toEqual({ state: 'uninitialized' });
+    await app.close();
+  });
+
+  it('accepts the token as JSON or as a form, never from the query string', async () => {
+    const setup = fakeSetup();
+    const app = buildSetupServer({ logger, setup });
+    await app.inject({ method: 'POST', url: '/setup/api/token', payload: { token: 'jfs_a' } });
+    await app.inject({
+      method: 'POST',
+      url: '/setup/api/origin',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'token=jfs_b&origin=https%3A%2F%2Fjury.example.com&tls_front=on',
+    });
+    await app.inject({ method: 'POST', url: '/setup/api/token?token=jfs_c' });
+    expect(setup.calls.map(({ route, body }) => ({ route, body }))).toEqual([
+      { route: 'token', body: { token: 'jfs_a' } },
+      {
+        route: 'origin',
+        body: { token: 'jfs_b', origin: 'https://jury.example.com', tls_front: 'on' },
+      },
+      { route: 'token', body: undefined },
+    ]);
+    expect(setup.calls[0]?.ip).toBe('127.0.0.1');
+    await app.close();
+  });
+
+  it('answers only a loopback Host, against DNS rebinding', async () => {
+    const setup = fakeSetup();
+    const app = buildSetupServer({ logger, setup });
+    const get = (host: string) =>
+      app.inject({ method: 'GET', url: '/setup/api/state', headers: { host } });
+    for (const host of [
+      'localhost',
+      'localhost:8080',
+      '127.0.0.1:8080',
+      '[::1]:8080',
+      'LOCALHOST',
+    ]) {
+      expect((await get(host)).statusCode, host).toBe(200);
+    }
+    for (const host of [
+      'evil.example.com',
+      'app:8080',
+      '127.0.0.2',
+      'localhost.evil.example',
+      '[::2]:80',
+      'localhost:99999x',
+    ]) {
+      const response = await get(host);
+      expect(response.statusCode, host).toBe(421);
+      expect(response.headers['content-type']).toContain('application/problem+json');
+      expect(response.json()).toMatchObject({ status: 421, code: 'misdirected_request' });
+    }
+    expect(isLoopbackHost(undefined)).toBe(false);
+    expect(setup.calls).toHaveLength(5);
+    await app.close();
+  });
+
+  it('refuses a POST from another origin before reading the token', async () => {
+    const setup = fakeSetup();
+    const app = buildSetupServer({ logger, setup });
+    const post = (headers: Record<string, string>) =>
+      app.inject({ method: 'POST', url: '/setup/api/token', headers, payload: { token: 'x' } });
+    for (const headers of [
+      { origin: 'https://evil.example.com' },
+      { origin: 'null' },
+      { origin: 'ftp://localhost' },
+      { 'sec-fetch-site': 'cross-site' },
+    ]) {
+      const response = await post(headers);
+      expect(response.statusCode, JSON.stringify(headers)).toBe(403);
+      expect(response.json()).toMatchObject({ code: 'cross_origin' });
+    }
+    expect(setup.calls).toEqual([]);
+    for (const headers of [
+      {},
+      { origin: 'http://localhost:8080' },
+      { origin: 'http://127.0.0.1:8080', 'sec-fetch-site': 'same-origin' },
+    ]) {
+      expect((await post(headers)).statusCode, JSON.stringify(headers)).toBe(200);
+    }
+    await app.close();
+  });
+
+  it('sends a SetupProblem as problem details, with Retry-After when it has one', async () => {
+    const problem = new SetupProblem(
+      429,
+      'setup_paused',
+      'paused',
+      { paused_until: '2026-11-29T00:15:00Z' },
+      900,
+    );
+    const app = buildSetupServer({ logger, setup: fakeSetup(problem) });
+    const response = await app.inject({ method: 'POST', url: '/setup/api/token', payload: {} });
+    expect(response.statusCode).toBe(429);
+    expect(response.headers['retry-after']).toBe('900');
+    expect(response.json()).toEqual({
+      type: 'about:blank',
+      status: 429,
+      code: 'setup_paused',
+      detail: 'paused',
+      paused_until: '2026-11-29T00:15:00Z',
+    });
+    await app.close();
+  });
+
+  it('hides an unexpected error, and maps malformed or oversized bodies to 4xx', async () => {
+    const app = buildSetupServer({ logger, setup: fakeSetup(new Error('db password in here')) });
+    const failed = await app.inject({ method: 'POST', url: '/setup/api/token', payload: {} });
+    expect(failed.statusCode).toBe(500);
+    expect(failed.json()).toMatchObject({ code: 'internal' });
+    expect(failed.body).not.toContain('password');
+
+    const malformed = await app.inject({
+      method: 'POST',
+      url: '/setup/api/token',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"token":',
+    });
+    expect(malformed.statusCode).toBe(400);
+    expect(malformed.json()).toMatchObject({ code: 'invalid_request' });
+
+    const huge = await app.inject({
+      method: 'POST',
+      url: '/setup/api/token',
+      payload: { token: 'x'.repeat(SETUP_BODY_LIMIT) },
+    });
+    expect(huge.statusCode).toBe(413);
     await app.close();
   });
 });

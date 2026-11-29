@@ -1,6 +1,7 @@
 // Pure decision logic: fingerprint, anchor, chair, risk, budget, policy, JCS. No I/O.
 // M1.1: canonical JSON (step input hashes) and the step retry policy (WP 1-11).
-// M1.2: the public origin, the TLS modes, and a token bucket (WP 1-14).
+// M1.2: the public origin, the TLS modes, and a token bucket (WP 1-14); the setup state machine
+// and the bootstrap-token pause (WP 1-15b).
 export { CanonicalJsonError, canonicalJson } from './canonical-json.ts';
 export {
   hostOf,
@@ -18,4 +19,20 @@ export {
   type FailureKind,
   StepFailure,
 } from './retry-policy.ts';
+export {
+  acceptsBootstrapToken,
+  BOOTSTRAP_TOKEN_TTL_MS,
+  canTransition,
+  failureStartsPause,
+  isSetupState,
+  nextSetupStep,
+  PAUSE_FAILURES,
+  PAUSE_WINDOW_MS,
+  SETUP_STATES,
+  type SetupState,
+  type SetupStep,
+  type TokenEvent,
+  type TokenLockout,
+  tokenLockout,
+} from './setup.ts';
 export { createTokenBucket, type TokenBucket, takeToken } from './token-bucket.ts';

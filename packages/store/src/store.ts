@@ -33,6 +33,7 @@ export type InstanceTable = Exclude<keyof DB, TenantTable>;
 export const TENANT_TABLES = [
   'artefacts',
   'audit_events',
+  'bootstrap_tokens',
   'budgets',
   'coverage_manifests',
   'finding_feedback',

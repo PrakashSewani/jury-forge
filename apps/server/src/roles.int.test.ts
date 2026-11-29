@@ -100,6 +100,7 @@ describe.runIf(runtime)('app and worker roles', () => {
         status: 'ready',
         components: { database: 'ok', migrations: 'ok', queue: 'ok', master_key: 'ok' },
         origin: { state: 'origin_unset', frozen: false, tls_mode: 'caddy' },
+        setup: { state: 'uninitialized', token_paused_until: null },
       });
 
       const setup = await fetch(`http://127.0.0.1:${app.setupPort}/healthz`);

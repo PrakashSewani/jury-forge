@@ -1,7 +1,8 @@
 // Kysely repositories, SQL migrations, queue adapter (technical-approach §4).
 // M1.1: the SQL migrations (WP 1-08), the tenant-scoped store with the artefact and audit
 // repositories (WP 1-09), and the graphile-worker `JobQueue` adapter (WP 1-10).
-// M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a).
+// M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a);
+// the setup state and the bootstrap token (WP 1-15b).
 export {
   ARTEFACT_KINDS,
   ARTEFACT_MAX_BYTES,
@@ -50,6 +51,26 @@ export {
   type StoreReadiness,
   shippedMigrations,
 } from './readiness.ts';
+export {
+  type Actor,
+  InstanceClaimedError,
+  type IssueOptions,
+  type IssueReason,
+  type IssueResult,
+  issueBootstrapToken,
+  type RequestContext,
+  readSetupState,
+  readTokenStatus,
+  SETUP_STATE_KEY,
+  SetupStateError,
+  SetupStepOutOfOrderError,
+  type TokenStatus,
+  type Transition,
+  transitionSetupState,
+  type VerifyOptions,
+  type VerifyResult,
+  verifyBootstrapToken,
+} from './setup.ts';
 export {
   type AuditDeleteReason,
   createStore,

@@ -18,6 +18,8 @@ export interface AuditEvent {
   requestId?: string | null;
   turnId?: string | null;
   ip?: string | null;
+  /** When it happened. Defaults to the database's `now()`, the transaction's start. */
+  at?: Date | null;
 }
 
 /** Appends one audit event to the scope's org and returns its id. */
@@ -39,6 +41,7 @@ export async function appendAudit(scope: TenantScope, event: AuditEvent): Promis
       request_id: event.requestId ?? null,
       turn_id: event.turnId ?? null,
       ip: event.ip ?? null,
+      ...(event.at == null ? {} : { at: event.at }),
     })
     .returning('id')
     .executeTakeFirstOrThrow();

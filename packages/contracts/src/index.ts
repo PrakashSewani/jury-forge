@@ -18,6 +18,14 @@ export type {
   JobSpec,
   TenantJobPayload,
 } from './job-queue.ts';
+export {
+  type ParseResult,
+  parseSetupRequest,
+  type SetupOriginRequest,
+  SetupOriginRequestSchema,
+  type SetupTokenRequest,
+  SetupTokenRequestSchema,
+} from './setup.ts';
 export type {
   StoredStep,
   TerminalTurnStatus,
