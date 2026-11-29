@@ -67,6 +67,7 @@ const MIGRATIONS = [
   '0007_key_probe',
   '0008_bootstrap_token',
   '0009_setup_intents',
+  '0010_oauth_states',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';

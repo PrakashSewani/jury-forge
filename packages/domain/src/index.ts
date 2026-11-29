@@ -14,6 +14,7 @@ export {
   type ManifestInput,
   manifestPostUrl,
   OAUTH_CALLBACK_PATH,
+  oauthAuthorizeUrl,
   REQUIRED_EVENTS,
   REQUIRED_PERMISSIONS,
   surfaceMatches,

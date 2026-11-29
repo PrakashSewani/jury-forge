@@ -1,16 +1,19 @@
 // A minimal GitHub client for setup (WP 1-16a; owner decision 2026-11-29). Until the egress
 // module (WP 1-18) it is the only outbound HTTP path, so it is narrow on purpose:
-// - it reaches only the pinned origins (`https://api.github.com`); any other URL is refused before
-//   a socket opens;
+// - it reaches only the pinned origins (`https://api.github.com`, and `https://github.com` for the
+//   OAuth token exchange); any other URL is refused before a socket opens;
 // - no redirects (undici's `request` follows none), a 10 s timeout, and a 1 MiB body cap;
 // - `HTTPS_PROXY` / `NO_PROXY` from the environment are honoured (undici's EnvHttpProxyAgent);
 // - a generic User-Agent, with nothing about the operator in it.
-// The setup calls are the manifest conversion and `GET /app` with the App JWT. WP 1-18 moves this
+// The calls are the manifest conversion and `GET /app` with the App JWT (WP 1-16a), and the OAuth
+// code exchange, `GET /user`, and `GET /user/installations` with the user's token (WP 1-16b). The
+// user's token is used for those calls and then dropped; it is never stored. WP 1-18 moves this
 // under the general egress dispatcher; WP 1-24 adds Octokit behind the forge adapter.
 
 import { type Dispatcher, EnvHttpProxyAgent, request } from 'undici';
 
 export const GITHUB_API = 'https://api.github.com';
+export const GITHUB_WEB = 'https://github.com';
 export const MAX_RESPONSE_BYTES = 1024 * 1024;
 export const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -23,6 +26,8 @@ export type GithubTransport = (input: {
   method: 'GET' | 'POST';
   url: string;
   headers: Record<string, string>;
+  /** A JSON body, sent with `content-type: application/json`. */
+  json?: Record<string, string>;
 }) => Promise<GithubResponse>;
 
 export class GithubUnreachableError extends Error {
@@ -33,9 +38,9 @@ export class GithubUnreachableError extends Error {
 export function createGithubTransport(
   options: { allowedOrigins?: readonly string[]; dispatcher?: Dispatcher } = {},
 ): GithubTransport {
-  const allowed = new Set(options.allowedOrigins ?? [GITHUB_API]);
+  const allowed = new Set(options.allowedOrigins ?? [GITHUB_API, GITHUB_WEB]);
   const dispatcher = options.dispatcher ?? new EnvHttpProxyAgent();
-  return async ({ method, url, headers }) => {
+  return async ({ method, url, headers, json }) => {
     const target = new URL(url);
     if (!allowed.has(target.origin) || target.username !== '' || target.password !== '') {
       throw new GithubUnreachableError(`Refused: ${target.origin} is not a GitHub origin.`);
@@ -48,8 +53,10 @@ export function createGithubTransport(
           accept: 'application/vnd.github+json',
           'x-github-api-version': '2022-11-28',
           'user-agent': 'jury-forge',
+          ...(json === undefined ? {} : { 'content-type': 'application/json' }),
           ...headers,
         },
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
         dispatcher,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -222,4 +229,103 @@ function record(value: unknown): Record<string, unknown> {
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// OAuth, for the claim and sign-in (WP 1-16b)
+
+export interface GithubUser {
+  id: number;
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+}
+
+/** OAuth refused the code (expired, reused, wrong verifier): the user starts again. */
+export class OAuthCodeError extends Error {
+  override name = 'OAuthCodeError';
+  readonly error: string;
+  constructor(error: string) {
+    super(`GitHub refused the sign-in code (${error}).`);
+    this.error = error;
+  }
+}
+
+export async function exchangeOAuthCode(
+  transport: GithubTransport,
+  input: {
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    redirectUri: string;
+    codeVerifier: string;
+  },
+): Promise<string> {
+  if (!CODE.test(input.code)) throw new OAuthCodeError('bad_verification_code');
+  const response = await transport({
+    method: 'POST',
+    url: `${GITHUB_WEB}/login/oauth/access_token`,
+    headers: { accept: 'application/json' },
+    json: {
+      client_id: input.clientId,
+      client_secret: input.clientSecret,
+      code: input.code,
+      redirect_uri: input.redirectUri,
+      code_verifier: input.codeVerifier,
+    },
+  });
+  const b = record(response.body);
+  const token = text(b['access_token']);
+  if (response.status === 200 && token !== null) return token;
+  const error = text(b['error']);
+  if (error !== null) throw new OAuthCodeError(error);
+  throw new GithubApiError(response.status, `GitHub's token endpoint answered ${response.status}.`);
+}
+
+export async function getUser(transport: GithubTransport, userToken: string): Promise<GithubUser> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/user`,
+    headers: { authorization: `Bearer ${userToken}` },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused the user token (${response.status}).`,
+    );
+  }
+  const b = record(response.body);
+  const login = text(b['login']);
+  if (!Number.isSafeInteger(b['id']) || (b['id'] as number) <= 0 || login === null) {
+    throw new GithubApiError(502, 'GitHub returned a user in an unexpected shape.');
+  }
+  return { id: b['id'] as number, login, name: text(b['name']), avatarUrl: text(b['avatar_url']) };
+}
+
+/** The App's installations the user can see (GitHub App user tokens list only that App's). */
+export async function listUserInstallations(
+  transport: GithubTransport,
+  userToken: string,
+): Promise<{ id: number; appId: number; account: string }[]> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/user/installations?per_page=100`,
+    headers: { authorization: `Bearer ${userToken}` },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to list installations (${response.status}).`,
+    );
+  }
+  const list = record(response.body)['installations'];
+  if (!Array.isArray(list))
+    throw new GithubApiError(502, 'GitHub returned installations in an unexpected shape.');
+  return list.flatMap((item) => {
+    const i = record(item);
+    const account = text(record(i['account'])['login']);
+    return Number.isSafeInteger(i['id']) && Number.isSafeInteger(i['app_id']) && account !== null
+      ? [{ id: i['id'] as number, appId: i['app_id'] as number, account }]
+      : [];
+  });
 }

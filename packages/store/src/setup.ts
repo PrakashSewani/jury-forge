@@ -104,7 +104,8 @@ async function stateRow(
   return { state, version: row.version };
 }
 
-async function transitionIn(scope: TenantScope, transition: Transition): Promise<void> {
+/** @internal A state move inside the caller's transaction, which holds the instance lock. */
+export async function transitionIn(scope: TenantScope, transition: Transition): Promise<void> {
   const { from, to } = transition;
   if (!canTransition(from, to)) throw new SetupStepOutOfOrderError(from, from, to);
   const { state: current, version } = await stateRow(scope, true);

@@ -5,15 +5,14 @@ import { requireContainerRuntime, startPostgres } from '@jury-forge/testkit';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  consumeSetupIntent,
   createGithubApp,
-  createSetupIntent,
   GithubAppExistsError,
   type GithubAppFacts,
   GithubAppStateError,
   readAppSecret,
   readGithubApp,
 } from './github-app.ts';
+import { consumeSetupIntent, createSetupIntent } from './intents.ts';
 import { migrate } from './migrations.ts';
 import { issueBootstrapToken, transitionSetupState } from './setup.ts';
 import { createStore, type Store } from './store.ts';
@@ -104,7 +103,13 @@ describe.runIf(runtime)('GitHub App record and setup intents (WP 1-16a)', () => 
       const use = (state: string, purpose: 'github_manifest' | 'owner_claim' = 'github_manifest') =>
         consumeSetupIntent(store, { purpose, stateHash: hashOf(state), ip: '127.0.0.1' });
       expect(await use('state-1', 'owner_claim')).toEqual({ ok: false, reason: 'unknown' });
-      expect(await use('state-1')).toEqual({ ok: true, intentId: intent.intentId, tokenId });
+      expect(await use('state-1')).toEqual({
+        ok: true,
+        intentId: intent.intentId,
+        tokenId,
+        pkceVerifier: null,
+        claimant: null,
+      });
       expect(await use('state-1')).toEqual({ ok: false, reason: 'used' });
       expect(await use('nope')).toEqual({ ok: false, reason: 'unknown' });
 
@@ -139,7 +144,8 @@ describe.runIf(runtime)('GitHub App record and setup intents (WP 1-16a)', () => 
          group by action order by action`,
       );
       expect(actions).toEqual([
-        { action: 'setup.intent_refused', n: '5' },
+        // An unknown state is not audited (intents.ts), so 3 of the 5 refusals are rows.
+        { action: 'setup.intent_refused', n: '3' },
         { action: 'setup.intent_used', n: '1' },
       ]);
     } finally {

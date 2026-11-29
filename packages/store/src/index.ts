@@ -2,7 +2,8 @@
 // M1.1: the SQL migrations (WP 1-08), the tenant-scoped store with the artefact and audit
 // repositories (WP 1-09), and the graphile-worker `JobQueue` adapter (WP 1-10).
 // M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a);
-// the setup state and the bootstrap token (WP 1-15b); the GitHub App record and setup intents (WP 1-16a).
+// the setup state and the bootstrap token (WP 1-15b); the GitHub App record and setup intents (WP 1-16a);
+// the owner claim and user sessions (WP 1-16b).
 export {
   ARTEFACT_KINDS,
   ARTEFACT_MAX_BYTES,
@@ -14,26 +15,44 @@ export {
   type StoredArtefact,
 } from './artefacts.ts';
 export { type AuditEvent, appendAudit } from './audit.ts';
+export {
+  type ActiveSession,
+  type ClaimInput,
+  claimInstance,
+  readOwner,
+  revokeSession,
+  SESSION_ABSOLUTE_MS,
+  SESSION_IDLE_MS,
+  type SessionUser,
+  signIn,
+  useSession,
+} from './auth.ts';
 export { DatabaseUrlError, type ReadFile, resolveDatabaseUrl } from './database-url.ts';
 export type { DB } from './db.generated.ts';
 export {
   type AppSecretKind,
-  type ConsumeResult,
   type CreateGithubApp,
-  consumeSetupIntent,
   createGithubApp,
-  createSetupIntent,
   GITHUB_APP_SETTING_KEY,
   GithubAppError,
   GithubAppExistsError,
   type GithubAppFacts,
   type GithubAppRecord,
   GithubAppStateError,
-  type IntentPurpose,
   readAppSecret,
   readGithubApp,
-  SETUP_INTENT_TTL_MS,
 } from './github-app.ts';
+export {
+  type Claimant,
+  type ConsumeResult,
+  consumeSetupIntent,
+  createSetupIntent,
+  IntentError,
+  type IntentPurpose,
+  type IntentRefusal,
+  type NewIntent,
+  SETUP_INTENT_TTL_MS,
+} from './intents.ts';
 export { ensureKeyProbe, type KeyProbe, readKeyProbe, type SealedRecord } from './key-probe.ts';
 export {
   MIGRATIONS_DIR,

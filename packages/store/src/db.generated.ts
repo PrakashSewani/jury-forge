@@ -370,11 +370,16 @@ export interface SessionTurns {
 }
 
 export interface SetupIntents {
-  bootstrap_token_id: string;
+  bootstrap_token_id: string | null;
+  claimant_avatar_url: string | null;
+  claimant_github_id: Int8 | null;
+  claimant_login: string | null;
+  claimant_name: string | null;
   created_at: Generated<Timestamp>;
   expires_at: Timestamp;
   id: Generated<string>;
   org_id: string;
+  pkce_verifier: string | null;
   purpose: string;
   state_hash: Buffer;
   used_at: Timestamp | null;

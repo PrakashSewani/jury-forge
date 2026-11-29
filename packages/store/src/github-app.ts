@@ -5,14 +5,13 @@
 //   `secrets` rows sealed by the caller under the master key with the context `<org_id>/<kind>`.
 //   It is written once, before the claim, in one transaction with its audit row
 //   (`github_app.created`). A second App is refused: replacing it is an owner action later.
-// - A setup intent is a single-use, 10-minute `state` bound to the bootstrap token (migration
-//   0009). Using one locks the instance, checks that the token is still live, and sets `used_at`.
+// The setup intents (the `state` of the manifest flow) are in intents.ts.
 
 import { acceptsBootstrapToken } from '@jury-forge/domain';
 import { appendAudit } from './audit.ts';
 import type { SealedRecord } from './key-probe.ts';
 import { instanceOrgId } from './origin.ts';
-import { type Actor, databaseNow, lockInstance, type RequestContext, stateIn } from './setup.ts';
+import { type Actor, lockInstance, type RequestContext, stateIn } from './setup.ts';
 import type { Store } from './store.ts';
 
 export const GITHUB_APP_SETTING_KEY = 'github_app';
@@ -197,93 +196,4 @@ function decode(value: unknown): GithubAppRecord {
     createdVia: v['created_via'] as 'manifest' | 'manual',
     secretIds: ids as Record<AppSecretKind, string>,
   };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Setup intents
-
-export type IntentPurpose = 'github_manifest' | 'owner_claim';
-export const SETUP_INTENT_TTL_MS = 10 * 60_000;
-
-export async function createSetupIntent(
-  store: Store,
-  input: { purpose: IntentPurpose; stateHash: Buffer; tokenId: string; ttlMs?: number },
-): Promise<{ intentId: string; expiresAt: Date }> {
-  if (input.stateHash.length !== 32) throw new GithubAppError('A state hash is 32 bytes.');
-  const orgId = await instanceOrgId(store);
-  const now = await databaseNow(store);
-  const expiresAt = new Date(now.getTime() + (input.ttlMs ?? SETUP_INTENT_TTL_MS));
-  const row = await store
-    .forOrg(orgId)
-    .insertInto('setup_intents', {
-      purpose: input.purpose,
-      state_hash: input.stateHash,
-      bootstrap_token_id: input.tokenId,
-      created_at: now,
-      expires_at: expiresAt,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return { intentId: row.id, expiresAt };
-}
-
-export type ConsumeResult =
-  | { ok: true; intentId: string; tokenId: string }
-  | { ok: false; reason: 'unknown' | 'used' | 'expired' | 'token_closed' };
-
-/** Uses an intent once. A refusal is audited (`setup.intent_refused`) and returned. */
-export async function consumeSetupIntent(
-  store: Store,
-  input: RequestContext & { purpose: IntentPurpose; stateHash: Buffer },
-): Promise<ConsumeResult> {
-  return store.transaction(async (tx) => {
-    const { orgId } = await lockInstance(tx);
-    const scope = tx.forOrg(orgId);
-    const now = await databaseNow(tx);
-    const refuse = async (
-      reason: 'unknown' | 'used' | 'expired' | 'token_closed',
-      id: string | null,
-    ) => {
-      await appendAudit(scope, {
-        actorType: 'setup_intent',
-        action: 'setup.intent_refused',
-        targetType: 'setup_intent',
-        targetId: id,
-        after: { purpose: input.purpose, reason },
-        ip: input.ip ?? null,
-        requestId: input.requestId ?? null,
-      });
-      return { ok: false as const, reason };
-    };
-    const intent = await scope
-      .selectFrom('setup_intents')
-      .select(['id', 'bootstrap_token_id', 'expires_at', 'used_at'])
-      .where('state_hash', '=', input.stateHash)
-      .where('purpose', '=', input.purpose)
-      .forUpdate()
-      .executeTakeFirst();
-    if (intent === undefined) return refuse('unknown', null);
-    if (intent.used_at !== null) return refuse('used', intent.id);
-    if (intent.expires_at <= now) return refuse('expired', intent.id);
-    const token = await scope
-      .selectFrom('bootstrap_tokens')
-      .select(['disabled_at', 'expires_at'])
-      .where('id', '=', intent.bootstrap_token_id)
-      .executeTakeFirstOrThrow();
-    const state = await stateIn(scope, false);
-    if (token.disabled_at !== null || token.expires_at <= now || !acceptsBootstrapToken(state)) {
-      return refuse('token_closed', intent.id);
-    }
-    await scope.update('setup_intents', { used_at: now }).where('id', '=', intent.id).execute();
-    await appendAudit(scope, {
-      actorType: 'setup_intent',
-      action: 'setup.intent_used',
-      targetType: 'setup_intent',
-      targetId: intent.id,
-      after: { purpose: input.purpose },
-      ip: input.ip ?? null,
-      requestId: input.requestId ?? null,
-    });
-    return { ok: true, intentId: intent.id, tokenId: intent.bootstrap_token_id };
-  });
 }

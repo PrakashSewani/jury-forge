@@ -123,3 +123,23 @@ export function manifestPostUrl(owner: string | null): string {
 export function isGithubLogin(value: string): boolean {
   return /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(value);
 }
+
+/**
+ * GitHub's OAuth authorization URL for the App's own OAuth client, with PKCE (RFC 7636, S256).
+ * The redirect is always the stored origin's callback, never built from a request (ADR-0021).
+ */
+export function oauthAuthorizeUrl(input: {
+  clientId: string;
+  origin: string;
+  state: string;
+  codeChallenge: string;
+}): string {
+  const url = new URL('https://github.com/login/oauth/authorize');
+  url.searchParams.set('client_id', input.clientId);
+  url.searchParams.set('redirect_uri', `${input.origin}${OAUTH_CALLBACK_PATH}`);
+  url.searchParams.set('state', input.state);
+  url.searchParams.set('code_challenge', input.codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('allow_signup', 'false');
+  return url.toString();
+}
