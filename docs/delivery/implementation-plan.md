@@ -358,6 +358,47 @@ origin plumbing, and the origin is set only by `PUBLIC_URL` until WP 1-15.
     (`apps/server/src/dns-check.ts`).
   - **WP 1-41:** the setup pages over this API.
 
+**Progress (2026-11-29): WP 1-15b is merged (PR #21); WP 1-16 is three PRs (owner), and 1-16a is
+written.**
+- **Owner decisions (2026-11-29):**
+  - the split:
+    - 1-16a, the App;
+    - 1-16b, OAuth login, sessions, CSRF, and the first-owner claim;
+    - 1-16c, the origin change with `PATCH /app`, the ADR-0036 proof, and the `front` files;
+  - the manifest callback is on the loopback setup listener;
+  - a minimal client pinned to `api.github.com` until WP 1-18.
+- **Built (1-16a):**
+  - **`domain`:** the pinned App surface with an exact-match diff, and the manifest.
+  - **`crypto`:** the RS256 App JWT and the private-key check (RSA, 2048 bits or more).
+  - **`contracts`:** the request schemas.
+  - **`store`:** migration 0009 `setup_intents`, and the `github_app` setting with its three
+    sealed `secrets` rows (`github_app.created`).
+  - **`apps/server`:**
+    - the undici client;
+    - the manifest hand-off, the callback, and manual entry;
+    - the minimal `GET /setup` page;
+    - setup refuses to move the origin once the App exists;
+    - the setup listener logs request paths without the query.
+- **The exit so far:**
+  - unit tests;
+  - integration tests through the real `app` role (a fake GitHub transport; the master key,
+    sealing, the store, and the routes are real);
+  - the smoke test's "GitHub App step" phase.
+
+  The real round trip with github.com needs the owner's GitHub account. It is the 1-16b exit
+  ("clean-VM setup reaches claimed").
+- **Found on the way:** Fastify's request log recorded the callback URL with its one-time code.
+- **Carried forward:**
+  - **1-16b:**
+    - OAuth start and callback on the public origin. The OAuth callback's query also needs
+      path-only logging on the main server.
+    - The claim intent (`owner_claim` in `setup_intents`) and the claim itself: the token
+      disabled, and state → `claimed`.
+    - Installation selection (never `installations[0]`).
+  - **1-16c:** as listed above.
+  - **WP 1-18:** the pinned client moves under the egress dispatcher.
+  - **WP 1-41:** the setup pages replace `GET /setup`.
+
 ### M1.3 — Providers and egress
 
 | WP | Title | Size | Contents | Done when |

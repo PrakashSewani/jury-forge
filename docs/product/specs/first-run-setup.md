@@ -242,6 +242,36 @@ Least-privilege App surface (pinned; owner approved 2026-11-15):
 Events: `pull_request`, `issue_comment`, `pull_request_review_comment`, `check_run`, `installation`,
 `installation_repositories`. Any expansion is a security-review change, not a setup toggle.
 
+- *Owner decisions 2026-11-29 (WP 1-16):* WP 1-16 is three PRs:
+  - 1-16a, the App (manifest flow and manual entry);
+  - 1-16b, OAuth login, sessions, CSRF, and the claim;
+  - 1-16c, the origin change, the ADR-0036 proof, and the `front` files.
+
+  GitHub sends the browser back to the **loopback setup listener**, not to the public origin
+  (`deployment.md` §2). Until the egress module (WP 1-18), GitHub is reached through a minimal
+  client pinned to `api.github.com`: no redirects, 10 s, 1 MiB, and `HTTPS_PROXY`.
+- *As built (WP 1-16a):*
+  - **Manifest flow:**
+    - `POST /setup/api/github/manifest` takes the token and an optional organization. It returns the
+      manifest and GitHub's URL with a single-use 10-minute `state` (or a hand-off form for a
+      browser at `GET /setup`).
+    - The callback uses the state once and converts the code.
+    - It requires **exactly** the pinned permissions and events, else `422 app_surface_mismatch`.
+      Nothing is stored then, and the operator deletes the App on GitHub.
+    - It seals the private key, client secret, and webhook secret under the master key, with the
+      context `<org_id>/<kind>`, and audits `github_app.created`.
+  - **Manual entry:** `POST /setup/api/github/app`. The App id and key are verified by `GET /app`
+    signed with the App JWT, and the client id must match. The client secret is first used by the
+    claim, and the webhook secret by the self-test.
+  - **Errors:** `setup_step_out_of_order` (no origin), `github_app_exists`, `setup_intent_invalid`
+    (unknown, used, expired, or the token was rotated), `github_unreachable` (503), `github_refused`
+    (502), `app_credentials_refused`, `app_mismatch`, and `private_key_invalid`.
+  - **Once the App exists:** setup refuses to move the origin (`setup_step_out_of_order`); that
+    becomes the owner's action (WP 1-16c). The next step becomes `owner_claim`.
+  - **The request log** on the setup listener records the path without the query, so the
+    callback's one-time code never reaches a log.
+  - **Not built yet:** installation selection and the webhook self-test. They gate `ready`, not
+    the claim, and arrive with the claim and webhook work.
 - **Installation selection:** list every installation the app can see and require an explicit
   choice (F-011). Never `installations[0]`. v1 stores one active installation; the model keeps the
   installation boundary so multi-installation can follow. Installation selection and the webhook
