@@ -5,12 +5,14 @@
 import { runApp } from './app.ts';
 import { runHealthcheck } from './healthcheck.ts';
 import { runMigrate } from './migrate.ts';
+import { runSetup } from './setup-token.ts';
 import { runWorker } from './worker.ts';
 
 const USAGE = `usage: main.js <command>
   migrate            apply pending database migrations, then exit
   app                serve HTTP: /healthz and /readyz, and the setup listener on SETUP_BIND
   worker             take queue jobs and run cron
+  setup token        rotate the bootstrap token and print the new one (before the owner claim)
   healthcheck <url>  exit 0 if a loopback URL answers 200
 `;
 
@@ -23,6 +25,8 @@ export async function dispatch(argv: readonly string[]): Promise<number> {
       return runApp(rest);
     case 'worker':
       return runWorker(rest);
+    case 'setup':
+      return runSetup(rest);
     case 'healthcheck':
       return runHealthcheck(rest);
     default:

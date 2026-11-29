@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-15)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-15b written; WP 1-16 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,19 +18,60 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12, 1-13, and 1-14 are merged (PRs #17–#19). WP 1-15 is
-two PRs (owner, 2026-11-28); 1-15a (the master key) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-14 and 1-15a are merged (PRs #17–#20). WP 1-15b
+(the bootstrap token, the setup state machine, and the Stage 1.5 origin step) is written (below).
 
-**Branch:** `feat/master-key` (WP 1-15a); it lands in `dev` through its pull request.
-`feat/origin` is merged into `dev` (PR #19, merge `72df9c2`).
+**Branch:** `feat/setup-token` (WP 1-15b); it lands in `dev` through its pull request.
+`feat/master-key` is merged into `dev` (PR #20, merge `14a3ce3`).
 
-**Next action:** **WP 1-15b**, after 1-15a merges:
-- the bootstrap token (256-bit, SHA-256 at rest, 24 h, the 5-failures-in-15-minutes pause, and
-  rotation by `jury-forge setup token`);
-- the setup state machine (compare-and-set, audited transitions);
-- the Stage 1.5 origin route behind the token, with the "resolves publicly" DNS check and the
-  "I terminate TLS in front" confirmation;
-- `Host` checks on the setup listener against DNS rebinding.
+**Next action:** **WP 1-16** (GitHub App and OAuth), after 1-15b merges. Its first items:
+- the manifest flow behind the token;
+- the claim, which disables the token and moves setup to `claimed`.
+
+The smoke test's new setup-token phase runs only in the CI `image` job, so read it on the PR
+before merging.
+
+### Landed this session (2026-11-29, WP 1-15b bootstrap token and origin step)
+
+- **Owner decisions (2026-11-29):**
+  - the token travels in the body of every pre-claim setup POST until the claim (no setup cookie);
+  - the pause lifts 15 minutes after the failure that started it, and is audited, logged at
+    `error`, and shown in `/readyz`;
+  - the app issues a token at start when none is live.
+
+  Recorded in first-run-setup Stage 1.
+- **`domain`:** the setup state machine, the next step, and the pause rule.
+- **`crypto`:** the `jfs_` token and its SHA-256.
+- **`contracts`:** the setup request schemas.
+- **`store`:** migration 0008 `bootstrap_tokens`, and the setup state with compare-and-set and
+  audit. Issue and check run under the instance-org lock, and the pause is derived from the audit
+  log.
+- **`apps/server`:**
+  - `GET /setup/api/state`, `POST /setup/api/token`, and `POST /setup/api/origin`;
+  - the loopback-`Host` (421) and cross-origin (403) guards;
+  - per-peer and global limits;
+  - the "resolves publicly" DNS check (`dns_unresolved`, `dns_private`, `dns_error`);
+  - the boot token log line;
+  - `main.js setup token` (rotation);
+  - `setup` in the `/readyz` body.
+- **Verified:**
+  - `pnpm check` green locally (Windows): 286 unit and 81 integration tests;
+  - the new integration tests: 10 store tests (including 10 concurrent wrong guesses giving exactly
+    one pause) and 5 through the `app` role;
+  - `scripts/compose-smoke-test.sh` has a setup-token phase. Syntax-checked here, **not yet run**:
+    it runs in the CI `image` job.
+- **Found and fixed:**
+  - `now()` is the transaction's start time, so a request that waited for the lock ignored a
+    pause committed meanwhile. It now uses `clock_timestamp()` under the lock;
+  - Node's `BlockList` matched IPv4 against an IPv4-mapped IPv6 rule, which refused every IPv4
+    address. Mapped addresses are now refused by prefix.
+- **Docs:**
+  - first-run-setup Stages 1 and 1.5 (decisions and as-built);
+  - `data-model.md` (`bootstrap_tokens`, `setup_state`);
+  - `deployment.md` §3 (the setup API) and the secrets table;
+  - the implementation plan.
+- **Open:** `setup disable` and `create-admin --recover` are not built (WP 1-17). The setup pages
+  are WP 1-41.
 
 ### Landed this session (2026-11-28, WP 1-15a master key)
 

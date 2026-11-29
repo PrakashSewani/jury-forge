@@ -1,10 +1,12 @@
 // The `app` role (deployment.md §3): the main HTTP server on port 3000 and the setup listener on
 // `SETUP_BIND`. In Compose, port 3000 is only on the internal network (`expose`, no `ports`), and
 // the setup port is published on host loopback only. The image runs it as `main.js app`.
-// It refuses to start when the master key does not open the key probe (WP 1-15a).
+// It refuses to start when the master key does not open the key probe (WP 1-15a). Before the owner
+// claim it issues the bootstrap token if none is live, and serves the setup API (WP 1-15b).
 
-import { checkReadiness, createStore } from '@jury-forge/store';
+import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@jury-forge/store';
 import type { Logger } from 'pino';
+import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { APP_PORT, type AppComponents, buildAppServer, buildSetupServer } from './http.ts';
 import { createLogger } from './logger.ts';
@@ -14,6 +16,8 @@ import {
   verifyMasterKeyAtStart,
 } from './master-key-check.ts';
 import { OriginService } from './origin-service.ts';
+import { SetupService } from './setup-service.ts';
+import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
 import { createTlsProbe, type TlsProbe } from './tls-probe.ts';
 
@@ -33,6 +37,8 @@ export interface StartAppOptions {
   appHost?: string;
   /** Defaults to a TLS handshake with `caddy:443`; tests pass a fake. */
   tlsProbe?: TlsProbe;
+  /** Defaults to the system resolver; tests pass a fake. */
+  dns?: DnsLookup;
 }
 
 export async function startApp(options: StartAppOptions): Promise<RunningApp> {
@@ -40,6 +46,7 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
   const store = createStore({ databaseUrl: env.databaseUrl, maxConnections: 5 });
   try {
     await verifyMasterKeyAtStart(store, env.masterKey);
+    await issueTokenAtStart(store, logger);
   } catch (error) {
     await store.destroy();
     throw error;
@@ -66,8 +73,26 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
           : 'error';
       return { ...components, master_key: masterKey };
     },
+    setup: async () => {
+      const [state, token] = await Promise.all([readSetupState(store), readTokenStatus(store)]);
+      return { state, token_paused_until: token.pausedUntil?.toISOString() ?? null };
+    },
   });
-  const setup = buildSetupServer({ logger: logger.child({ listener: 'setup' }) });
+  const setupLogger = logger.child({ listener: 'setup' });
+  const setup = buildSetupServer({
+    logger: setupLogger,
+    setup: new SetupService({
+      store,
+      origin,
+      dns: options.dns ?? createDnsLookup(),
+      onReadinessError: (error) => setupLogger.warn({ err: error }, 'cannot read the origin state'),
+      onPause: (until) =>
+        setupLogger.error(
+          { code: 'setup_paused', paused_until: until.toISOString() },
+          'too many wrong setup tokens: setup is paused for 15 minutes',
+        ),
+    }),
+  });
   const stop = async () => {
     await Promise.allSettled([app.close(), setup.close()]);
     await store.destroy();

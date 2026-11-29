@@ -6,7 +6,10 @@ import { MIGRATIONS_TABLE, migrate } from './migrations.ts';
 
 const runtime = await requireContainerRuntime();
 
-/** The MVP tables of technical-approach §17, plus `worker_heartbeats` (ADR-0037). */
+/**
+ * The MVP tables of technical-approach §17, plus `worker_heartbeats` (ADR-0037) and
+ * `bootstrap_tokens` (WP 1-15b).
+ */
 const MVP_TABLES = [
   'orgs',
   'users',
@@ -38,6 +41,7 @@ const MVP_TABLES = [
   'audit_events',
   'artefacts',
   'worker_heartbeats',
+  'bootstrap_tokens',
 ].sort();
 
 /**
@@ -60,6 +64,7 @@ const MIGRATIONS = [
   '0005_budgets_usage',
   '0006_audit_append_only',
   '0007_key_probe',
+  '0008_bootstrap_token',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';
@@ -247,6 +252,11 @@ async function populateOrg(client: pg.Client, org: string): Promise<Record<strin
     org_id: org,
     actor_type: 'system',
     action: 'test.populate',
+  });
+  await insert(client, 'bootstrap_tokens', {
+    org_id: org,
+    token_hash: hash,
+    expires_at: new Date(Date.now() + 86_400_000),
   });
   const installation = await insert(client, 'installations', {
     org_id: org,

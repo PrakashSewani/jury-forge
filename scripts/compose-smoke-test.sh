@@ -102,6 +102,28 @@ readyz() {
 readyz | grep -q '"state":"origin_unset"' || fail "/readyz does not report origin_unset: $(readyz)"
 readyz | grep -q '"master_key":"ok"' || fail "/readyz does not report the master key: $(readyz)"
 
+echo '== setup token (WP 1-15b)'
+setup_url=http://127.0.0.1:8080/setup/api
+token_post() {
+  curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+    -d "{\"token\":\"$1\"}" "$setup_url/token"
+}
+token=$(compose logs --no-color --no-log-prefix app | grep -o '"setup_token":"jfs_[A-Za-z0-9_-]*"' |
+  head -n 1 | cut -d '"' -f 4)
+test -n "$token" || fail 'the app did not log a setup token at first start'
+curl -s "$setup_url/state" | grep -q '"state":"uninitialized"' || fail 'setup is not uninitialized'
+test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example.test' "$setup_url/state")" = 421 ||
+  fail 'the setup listener answered a non-loopback Host'
+test "$(token_post jfs_wrong)" = 401 || fail 'a wrong setup token was not refused'
+test "$(token_post "$token")" = 200 || fail 'the logged setup token was refused'
+curl -s "$setup_url/state" | grep -q '"state":"bootstrapping"' || fail 'the token did not activate setup'
+rotated=$(compose exec -T app /nodejs/bin/node /app/dist/main.js setup token |
+  sed -n 's/^setup token: //p')
+test -n "$rotated" || fail '`setup token` printed no token'
+if compose logs --no-color | grep -qF "$rotated"; then fail 'the rotated token is in a log'; fi
+test "$(token_post "$token")" = 401 || fail 'the old token works after rotation'
+test "$(token_post "$rotated")" = 200 || fail 'the rotated token was refused'
+
 echo '== worker stop'
 compose stop worker
 test "$(docker inspect "${project}-worker-1" --format '{{.State.ExitCode}}')" = 0 ||

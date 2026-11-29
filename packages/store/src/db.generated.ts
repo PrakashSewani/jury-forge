@@ -55,6 +55,18 @@ export interface AuditEvents {
   turn_id: string | null;
 }
 
+export interface BootstrapTokens {
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  disabled_at: Timestamp | null;
+  disabled_reason: string | null;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  last_attempt_at: Timestamp | null;
+  org_id: string;
+  token_hash: Buffer;
+}
+
 export interface Budgets {
   action: string;
   cost_limit_micros: Int8 | null;
@@ -422,6 +434,7 @@ export interface WorkerHeartbeats {
 export interface DB {
   artefacts: Artefacts;
   audit_events: AuditEvents;
+  bootstrap_tokens: BootstrapTokens;
   budgets: Budgets;
   coverage_manifests: CoverageManifests;
   finding_feedback: FindingFeedback;

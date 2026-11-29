@@ -1,7 +1,14 @@
 // The `app` role's HTTP servers (technical-approach §3.5):
 // - the main server (port 3000 on the internal network, behind Caddy);
-// - the setup server (`SETUP_BIND`, loopback by default): `/healthz` only so far. The bootstrap and
-//   setup routes, the origin step among them, arrive with WP 1-15 and WP 1-16.
+// - the setup server (`SETUP_BIND`, loopback by default): `/healthz` and the pre-claim setup API
+//   under `/setup/api/` (WP 1-15b): `GET state`, `POST token`, and `POST origin` (Stage 1.5). The
+//   GitHub App and the claim arrive with WP 1-16.
+//
+// The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
+// so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
+// from another origin (`Origin`, or `Sec-Fetch-Site: cross-site`) gets 403. The token in the body
+// is what authorizes, so it is also the CSRF defence. Bodies are JSON or an HTML form, at most
+// 8 KiB. Errors are problem details (RFC 9457) with a stable `code`.
 //
 // Internal routes (`/healthz`, `/readyz`, `/api/internal/tls/allow`) are for the Docker network.
 // They skip `Host` pinning, and they refuse any request that came through a proxy: Caddy adds
@@ -12,26 +19,35 @@
 // `/healthz` is liveness and checks nothing (observability.md §9). `/readyz` is 200 when the
 // process's own dependencies are ok and 503 otherwise, with a breakdown and never an error
 // message. The origin and TLS state are reported in the body and do not fail readiness, so the
-// stack can start before setup (owner decision, 2026-11-28).
+// stack can start before setup (owner decision, 2026-11-28). So are the setup state and a
+// bootstrap-token pause (WP 1-15b), which also logs at `error` when it starts.
 
-import { hostOf } from '@jury-forge/domain';
+import { hostOf, type SetupState } from '@jury-forge/domain';
 import type { ComponentState, StoreReadiness } from '@jury-forge/store';
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
+  type FastifyReply,
   type FastifyRequest,
 } from 'fastify';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
+import { SetupProblem, type SetupService } from './setup-service.ts';
 
 export const APP_PORT = 3000;
 
 /** The datastore's components, plus the master key (its probe opens; WP 1-15a). */
 export type AppComponents = StoreReadiness & { master_key: ComponentState };
 
+/** The setup state and a bootstrap-token pause (WP 1-15b): reported, never a 503. */
+export type SetupReadiness =
+  | { state: SetupState; token_paused_until: string | null }
+  | { state: 'error' };
+
 export interface Readiness {
   status: 'ready' | 'not_ready';
   components: AppComponents;
   origin: OriginReadiness | { state: 'error' };
+  setup?: SetupReadiness;
 }
 
 export interface OriginPort {
@@ -44,6 +60,8 @@ export interface AppServerOptions {
   logger: FastifyBaseLogger;
   readiness: () => Promise<AppComponents>;
   origin: OriginPort;
+  /** The setup state for the `/readyz` body; omitted when not given. */
+  setup?: () => Promise<SetupReadiness>;
 }
 
 declare module 'fastify' {
@@ -87,11 +105,15 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
 
   // The healthcheck probes this every 10 s; only warnings and errors are logged for it.
   app.get('/readyz', { logLevel: 'warn', config: { internal: true } }, async (request, reply) => {
-    const [components, originReadiness] = await Promise.all([
+    const [components, originReadiness, setup] = await Promise.all([
       options.readiness(),
       origin.readiness().catch((error: unknown) => {
         request.log.warn({ err: error }, 'cannot read the origin state');
         return { state: 'error' as const };
+      }),
+      options.setup?.().catch((error: unknown): SetupReadiness => {
+        request.log.warn({ err: error }, 'cannot read the setup state');
+        return { state: 'error' };
       }),
     ]);
     const ready =
@@ -101,6 +123,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       status: ready ? 'ready' : 'not_ready',
       components,
       origin: originReadiness,
+      ...(setup === undefined ? {} : { setup }),
     };
     return reply
       .code(ready ? 200 : 503)
@@ -135,10 +158,104 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
   return app;
 }
 
-export function buildSetupServer(options: { logger: FastifyBaseLogger }): FastifyInstance {
-  const app = Fastify({ loggerInstance: options.logger });
+export type SetupPort = Pick<SetupService, 'status' | 'activate' | 'setOrigin'>;
+
+export const SETUP_BODY_LIMIT = 8 * 1024;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function buildSetupServer(options: {
+  logger: FastifyBaseLogger;
+  setup: SetupPort;
+}): FastifyInstance {
+  const app = Fastify({ loggerInstance: options.logger, bodyLimit: SETUP_BODY_LIMIT });
+  const { setup } = options;
+
+  app.addContentTypeParser(
+    'application/x-www-form-urlencoded',
+    { parseAs: 'string' },
+    (_request, body, done) => {
+      done(null, Object.fromEntries(new URLSearchParams(body as string)));
+    },
+  );
+
+  app.addHook('onRequest', async (request, reply) => {
+    if (!isLoopbackHost(request.headers.host)) {
+      return sendProblem(reply, new SetupProblem(421, 'misdirected_request', 'Use localhost.'));
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD' && isCrossOrigin(request)) {
+      return sendProblem(
+        reply,
+        new SetupProblem(403, 'cross_origin', 'Setup accepts requests from its own page only.'),
+      );
+    }
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof SetupProblem) return sendProblem(reply, error);
+    const status = (error as { statusCode?: unknown }).statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      return sendProblem(reply, new SetupProblem(status, 'invalid_request', 'Bad request.'));
+    }
+    request.log.error({ err: error }, 'setup request failed');
+    return sendProblem(reply, new SetupProblem(500, 'internal', 'Setup failed; see the app log.'));
+  });
+
   addHealthz(app, false);
+
+  app.get('/setup/api/state', async (_request, reply) =>
+    reply.header('cache-control', 'no-store').send(await setup.status()),
+  );
+  app.post('/setup/api/token', async (request, reply) =>
+    reply
+      .header('cache-control', 'no-store')
+      .send(await setup.activate(request.body, context(request))),
+  );
+  app.post('/setup/api/origin', async (request, reply) =>
+    reply
+      .header('cache-control', 'no-store')
+      .send(await setup.setOrigin(request.body, context(request))),
+  );
+
   return app;
+}
+
+/** The `Host` of a loopback request: `localhost`, `127.0.0.1`, or `[::1]`, with any port. */
+export function isLoopbackHost(host: string | undefined): boolean {
+  if (host === undefined) return false;
+  const match = /^(\[[^\]]*\]|[^:]*)(?::\d{1,5})?$/.exec(host.trim().toLowerCase());
+  return match !== null && LOOPBACK_HOSTS.has(match[1] as string);
+}
+
+function isCrossOrigin(request: FastifyRequest): boolean {
+  if (request.headers['sec-fetch-site'] === 'cross-site') return true;
+  const origin = request.headers.origin;
+  if (origin === undefined) return false;
+  try {
+    const url = new URL(origin);
+    return !(url.protocol === 'http:' || url.protocol === 'https:') || !isLoopbackHost(url.host);
+  } catch {
+    // `Origin: null` (a sandboxed or file page) and anything unparsable.
+    return true;
+  }
+}
+
+function context(request: FastifyRequest): { ip: string; requestId: string } {
+  return { ip: request.socket.remoteAddress ?? 'unknown', requestId: request.id };
+}
+
+function sendProblem(reply: FastifyReply, problem: SetupProblem): FastifyReply {
+  if (problem.retryAfter !== null) reply.header('retry-after', String(problem.retryAfter));
+  return reply
+    .code(problem.status)
+    .header('cache-control', 'no-store')
+    .type('application/problem+json')
+    .send({
+      type: 'about:blank',
+      status: problem.status,
+      code: problem.code,
+      detail: problem.message,
+      ...problem.extra,
+    });
 }
 
 function addHealthz(app: FastifyInstance, internal: boolean): void {
