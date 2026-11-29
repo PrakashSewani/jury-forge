@@ -3,9 +3,10 @@
 The self-hosted stack: `caddy`, `migrate` (one-shot), `app`, `worker`, and `postgres`
 ([`docs/architecture/deployment.md`](../docs/architecture/deployment.md) §3).
 
-**Status: WP 1-13 (M1.2).** The stack starts and is healthy, but there is no setup flow yet. The
-bootstrap token and setup arrive with WP 1-15 and WP 1-16, and the origin and certificates with
-WP 1-14. Until then `:443` issues no certificate, and the setup listener answers `/healthz` only.
+**Status: M1.2, through WP 1-16c.** Setup runs on the loopback listener from the setup token to
+the origin, the GitHub App, and the owner claim; the owner then picks the installation and runs the
+webhook self-test at `https://<origin>/`. Providers and reviews arrive with M1.3 and later. Until an
+origin is set, `:443` issues no certificate.
 
 ## Requirements
 
@@ -34,6 +35,21 @@ it, and `app` and `worker` refuse to start with another key (`encryption_key_mis
 The images are built from the checkout until the release pipeline publishes signed images
 (WP 4-05). `init-secrets.sh` refuses to overwrite and prints fingerprints only; `jury-forge init`
 (WP 1-17) replaces it.
+
+## TLS in front (tunnel or load balancer)
+
+When a tunnel edge or your own load balancer holds the certificate (ADR-0036;
+[`deployment.md`](../docs/architecture/deployment.md) §4 C and C1), add the `front` variant:
+
+```sh
+docker compose -f compose.yaml -f compose.front.yaml up -d --wait
+```
+
+Caddy then serves plain HTTP on `:80` and publishes no host port. Run your tunnel agent on the
+`edge` network, pointed at `http://caddy:80` with the origin as its `Host` header, and tick "I
+terminate TLS in front" in setup. `ready` waits for a signed webhook delivery and for the App's
+webhook to verify SSL instead of for a certificate. For a load balancer on another host, set
+`FRONT_TRUSTED_PROXIES` in `.env`.
 
 ## Check it
 

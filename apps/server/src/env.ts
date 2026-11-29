@@ -4,10 +4,10 @@
 // - `JURY_MASTER_KEY_FILE`, the master key (WP 1-15a);
 // - `LOG_LEVEL`;
 // - `SETUP_BIND`;
-// - `PUBLIC_URL`, which freezes the origin (ADR-0021).
+// - `PUBLIC_URL`, which freezes the origin (ADR-0021);
+// - `TRUSTED_PROXIES`, the peers believed about `X-Forwarded-For` (WP 1-16c).
 // An invalid value stops the process before it opens a connection (fail closed). Messages name the
-// variable and never a secret value. `TRUSTED_PROXIES` arrives with the first route behind Caddy
-// that keys a limit on the client address.
+// variable and never a secret value.
 
 import { readFileSync } from 'node:fs';
 import { type LogLevel, parseRoleEnvironment } from '@jury-forge/contracts';
@@ -25,6 +25,11 @@ import {
   ListenAddressError,
   parseListenAddress,
 } from './listen-address.ts';
+import {
+  parseTrustedProxies,
+  type TrustedProxies,
+  TrustedProxiesError,
+} from './trusted-proxies.ts';
 
 export interface RoleEnv {
   databaseUrl: string;
@@ -33,6 +38,8 @@ export interface RoleEnv {
   setupBind: ListenAddress;
   /** The parsed `PUBLIC_URL`, or null when the origin is set in setup. */
   publicUrl: Origin | null;
+  /** The parsed `TRUSTED_PROXIES`, or null: then the socket address is the client's. */
+  trustedProxies: TrustedProxies | null;
 }
 
 export class EnvError extends Error {
@@ -59,6 +66,8 @@ export function loadRoleEnv(
       logLevel: checked.LOG_LEVEL,
       setupBind: parseSetupBind(checked.SETUP_BIND),
       publicUrl: parsePublicUrl(checked.PUBLIC_URL),
+      trustedProxies:
+        checked.TRUSTED_PROXIES === undefined ? null : parseTrustedProxies(checked.TRUSTED_PROXIES),
       databaseUrl: resolveDatabaseUrl(checked, files.readFile ?? readUtf8),
       masterKey: loadMasterKeyFile(checked.JURY_MASTER_KEY_FILE, files.keyAccess),
     };
@@ -67,7 +76,8 @@ export function loadRoleEnv(
     if (
       error instanceof DatabaseUrlError ||
       error instanceof ListenAddressError ||
-      error instanceof MasterKeyError
+      error instanceof MasterKeyError ||
+      error instanceof TrustedProxiesError
     ) {
       throw new EnvError(error.message);
     }

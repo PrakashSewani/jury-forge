@@ -7,8 +7,10 @@
 // - a generic User-Agent, with nothing about the operator in it.
 // The calls are the manifest conversion and `GET /app` with the App JWT (WP 1-16a), and the OAuth
 // code exchange, `GET /user`, and `GET /user/installations` with the user's token (WP 1-16b). The
-// user's token is used for those calls and then dropped; it is never stored. WP 1-18 moves this
-// under the general egress dispatcher; WP 1-24 adds Octokit behind the forge adapter.
+// user's token is used for those calls and then dropped; it is never stored. WP 1-16c adds the
+// App's installations, its webhook deliveries and redelivery, and its hook config (App JWT).
+// WP 1-18 moves this under the general egress dispatcher; WP 1-24 adds Octokit behind the forge
+// adapter.
 
 import { type Dispatcher, EnvHttpProxyAgent, request } from 'undici';
 
@@ -328,4 +330,187 @@ export async function listUserInstallations(
       ? [{ id: i['id'] as number, appId: i['app_id'] as number, account }]
       : [];
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The App's installations and webhook, with the App JWT (WP 1-16c)
+
+export interface AppInstallation {
+  id: number;
+  appId: number;
+  account: { login: string; type: 'user' | 'organization' };
+  repositorySelection: 'all' | 'selected';
+  suspended: boolean;
+}
+
+/** Every installation of the App (`GET /app/installations`, first 100; v1 stores one). */
+export async function listAppInstallations(
+  transport: GithubTransport,
+  jwt: string,
+): Promise<AppInstallation[]> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/app/installations?per_page=100`,
+    headers: { authorization: `Bearer ${jwt}` },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to list the App's installations (${response.status}).`,
+    );
+  }
+  if (!Array.isArray(response.body)) {
+    throw new GithubApiError(502, 'GitHub returned installations in an unexpected shape.');
+  }
+  // An enterprise-level installation has no login; v1 reviews user and organization accounts.
+  return response.body.flatMap((item) => {
+    const installation = appInstallation(record(item));
+    return installation === null ? [] : [installation];
+  });
+}
+
+/** One installation, or null when GitHub has none with that id (404). */
+export async function getAppInstallation(
+  transport: GithubTransport,
+  jwt: string,
+  id: number,
+): Promise<AppInstallation | null> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/app/installations/${id}`,
+    headers: { authorization: `Bearer ${jwt}` },
+  });
+  if (response.status === 404) return null;
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to read the installation (${response.status}).`,
+    );
+  }
+  const installation = appInstallation(record(response.body));
+  if (installation === null) {
+    throw new GithubApiError(502, 'GitHub returned an installation in an unexpected shape.');
+  }
+  return installation;
+}
+
+function appInstallation(i: Record<string, unknown>): AppInstallation | null {
+  const account = record(i['account']);
+  const login = text(account['login']);
+  const type =
+    account['type'] === 'Organization'
+      ? 'organization'
+      : account['type'] === 'User'
+        ? 'user'
+        : null;
+  const selection = i['repository_selection'];
+  if (
+    !Number.isSafeInteger(i['id']) ||
+    (i['id'] as number) <= 0 ||
+    !Number.isSafeInteger(i['app_id']) ||
+    login === null ||
+    type === null ||
+    (selection !== 'all' && selection !== 'selected')
+  ) {
+    return null;
+  }
+  return {
+    id: i['id'] as number,
+    appId: i['app_id'] as number,
+    account: { login, type },
+    repositorySelection: selection,
+    suspended: i['suspended_at'] !== null && i['suspended_at'] !== undefined,
+  };
+}
+
+export interface HookDelivery {
+  id: number;
+  guid: string;
+  event: string;
+  deliveredAt: string;
+}
+
+/** The App webhook's recent deliveries, newest first (`GET /app/hook/deliveries`). */
+export async function listHookDeliveries(
+  transport: GithubTransport,
+  jwt: string,
+): Promise<HookDelivery[]> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/app/hook/deliveries?per_page=25`,
+    headers: { authorization: `Bearer ${jwt}` },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to list webhook deliveries (${response.status}).`,
+    );
+  }
+  if (!Array.isArray(response.body)) {
+    throw new GithubApiError(502, 'GitHub returned deliveries in an unexpected shape.');
+  }
+  const deliveries = response.body.flatMap((item) => {
+    const d = record(item);
+    const guid = text(d['guid']);
+    const event = text(d['event']);
+    const deliveredAt = text(d['delivered_at']);
+    return Number.isSafeInteger(d['id']) && guid !== null && event !== null && deliveredAt !== null
+      ? [{ id: d['id'] as number, guid, event, deliveredAt }]
+      : [];
+  });
+  return deliveries.sort((a, b) => Date.parse(b.deliveredAt) - Date.parse(a.deliveredAt));
+}
+
+/** Asks GitHub to deliver a past delivery again (`POST .../attempts`, 202). */
+export async function redeliverHookDelivery(
+  transport: GithubTransport,
+  jwt: string,
+  deliveryId: number,
+): Promise<void> {
+  if (!Number.isSafeInteger(deliveryId) || deliveryId <= 0) {
+    throw new GithubApiError(400, 'The delivery id is not valid.');
+  }
+  const response = await transport({
+    method: 'POST',
+    url: `${GITHUB_API}/app/hook/deliveries/${deliveryId}/attempts`,
+    headers: { authorization: `Bearer ${jwt}` },
+  });
+  if (response.status !== 202) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to redeliver the webhook (${response.status}).`,
+    );
+  }
+}
+
+export interface HookConfig {
+  url: string | null;
+  /** `insecure_ssl` as GitHub sent it (string or number), or null when absent. */
+  insecureSsl: string | null;
+}
+
+/** The App webhook's configuration (`GET /app/hook/config`); the secret is never read. */
+export async function getHookConfig(transport: GithubTransport, jwt: string): Promise<HookConfig> {
+  const response = await transport({
+    method: 'GET',
+    url: `${GITHUB_API}/app/hook/config`,
+    headers: { authorization: `Bearer ${jwt}` },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to read the webhook configuration (${response.status}).`,
+    );
+  }
+  const b = record(response.body);
+  const insecure = b['insecure_ssl'];
+  return {
+    url: text(b['url']),
+    insecureSsl:
+      typeof insecure === 'string'
+        ? insecure
+        : typeof insecure === 'number'
+          ? String(insecure)
+          : null,
+  };
 }

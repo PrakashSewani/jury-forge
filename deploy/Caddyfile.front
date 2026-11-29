@@ -1,0 +1,27 @@
+# Jury Forge — Caddy when TLS ends in front of it: the `front` TLS mode (ADR-0036;
+# deployment.md §4 C and C1; WP 1-16c). Used by compose.front.yaml.
+#
+# A tunnel edge or the operator's load balancer holds the certificate and forwards plain HTTP to
+# Caddy on :80, which publishes no host port. Caddy issues no certificate and asks `app` nothing.
+#
+# The client address: Caddy believes X-Forwarded-For only from FRONT_TRUSTED_PROXIES (the pinned
+# `edge` subnet the tunnel agent is on, by default) and takes the right-most address that is not
+# one of them, so a value the visitor sent is never taken. It then sends `app` exactly that
+# address, and `app` believes it only from Caddy (TRUSTED_PROXIES, the `internal` subnet).
+{
+	auto_https off
+	servers {
+		trusted_proxies static {$FRONT_TRUSTED_PROXIES:172.28.1.0/24}
+		trusted_proxies_strict
+	}
+}
+
+:80 {
+	# Health, metrics, and internal routes are for the Docker network, not the internet.
+	@internal path /healthz /readyz /metrics /api/internal/*
+	respond @internal 404
+
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}

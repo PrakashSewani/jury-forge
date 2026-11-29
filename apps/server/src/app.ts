@@ -2,7 +2,8 @@
 // `SETUP_BIND`. In Compose, port 3000 is only on the internal network (`expose`, no `ports`), and
 // the setup port is published on host loopback only. The image runs it as `main.js app`.
 // It refuses to start when the master key does not open the key probe (WP 1-15a). Before the owner
-// claim it issues the bootstrap token if none is live, and serves the setup API (WP 1-15b).
+// claim it issues the bootstrap token if none is live, and serves the setup API (WP 1-15b). After
+// it, the owner picks the installation and runs the webhook self-test (WP 1-16c).
 
 import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@jury-forge/store';
 import type { Logger } from 'pino';
@@ -11,6 +12,7 @@ import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { GithubAppStep } from './github-app-step.ts';
 import { createGithubTransport, type GithubTransport } from './github-client.ts';
+import { GithubSetup } from './github-setup-service.ts';
 import { APP_PORT, type AppComponents, buildAppServer, buildSetupServer } from './http.ts';
 import { createLogger } from './logger.ts';
 import {
@@ -81,10 +83,13 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     github,
     masterKey: env.masterKey,
   });
+  const githubSetup = new GithubSetup({ store, origin, github, masterKey: env.masterKey });
   const app = buildAppServer({
     logger,
     origin,
     auth,
+    github: githubSetup,
+    trustedProxies: env.trustedProxies,
     readiness: async (): Promise<AppComponents> => {
       const components = await checkReadiness(store, {
         onError: (component, error) =>
@@ -143,6 +148,14 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
   }
   if (env.publicUrl !== null) {
     logger.info({ origin: env.publicUrl.url }, 'PUBLIC_URL freezes the origin');
+  }
+  if (env.trustedProxies === null) {
+    logger.info('TRUSTED_PROXIES is unset: the client address is the socket peer');
+  } else {
+    logger.info(
+      { trustedProxies: env.trustedProxies.entries },
+      'X-Forwarded-For is read from these peers only',
+    );
   }
   return { appPort: portOf(app.server.address()), setupPort: portOf(setup.server.address()), stop };
 }

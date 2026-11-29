@@ -45,6 +45,18 @@ describe('setup state machine', () => {
     expect(nextSetupStep('bootstrapping', { originSet: true, appSet: true })).toBe('owner_claim');
     expect(nextSetupStep('bootstrapping', { originSet: false, appSet: true })).toBe('origin');
     expect(nextSetupStep('claimed', { originSet: true })).toBe('provider');
+    // WP 1-16c: the installation, then the webhook self-test, then the provider.
+    const claimed = { originSet: true, appSet: true };
+    expect(nextSetupStep('claimed', { ...claimed, installationSet: false })).toBe('installation');
+    expect(
+      nextSetupStep('claimed', { ...claimed, installationSet: false, webhookVerified: true }),
+    ).toBe('installation');
+    expect(
+      nextSetupStep('claimed', { ...claimed, installationSet: true, webhookVerified: false }),
+    ).toBe('webhook');
+    expect(
+      nextSetupStep('claimed', { ...claimed, installationSet: true, webhookVerified: true }),
+    ).toBe('provider');
     expect(nextSetupStep('ready', { originSet: true })).toBeNull();
     expect(nextSetupStep('degraded', { originSet: true })).toBeNull();
   });

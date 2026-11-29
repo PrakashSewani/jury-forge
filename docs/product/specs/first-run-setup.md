@@ -195,6 +195,14 @@ on the host, or `jury-forge setup domain <host>` — never by exposing setup on 
      `tls_front_unverified` until the proof passes: the webhook self-test (Stage 2) succeeds, and
      `GET /app/hook/config` returns `insecure_ssl` = `0` and a `url` on the stored origin. Then it
      shows `tls_front`. `ready` stays false until then.
+     *As built (WP 1-16c):* the proof's two halves are keyed to the origin: a signed delivery on
+     its host, and a hook-config check for its URL (`insecure_ssl` exactly `0`, and the `url` is
+     `{ORIGIN}/api/webhooks/github`). The webhook status read runs the check once a delivery has
+     counted, and re-runs a failed one at most every 30 s. `/readyz` reports
+     `tls_front_unverified` with `reason` (`no_verified_delivery`, `proof_pending`, `insecure_ssl`,
+     `url_missing`, `url_mismatch`), then `tls_front` with the delivery id. Each outcome change is
+     audited `origin.front_proof`. The `front` deployment files are `deploy/compose.front.yaml` and
+     `deploy/Caddyfile.front` (`deployment.md` §4 C1).
    - **Host enforcement:** a request with any other `Host` returns `421`, proving the origin is
      pinned.
    - If TLS fails, the origin remains saved; `ready` stays false with a typed error and the repair
@@ -204,6 +212,11 @@ on the host, or `jury-forge setup domain <host>` — never by exposing setup on 
 6. Changing the origin later is a first-class owner action: re-auth → validate → write →
    `PATCH /app` updates hook/callback/redirect URLs → banner until the webhook self-test passes.
    Capped at 3 changes/hour, audited.
+   *Amended by [ADR-0039](../../decisions/ADR-0039-origin-change-without-patch-app.md)
+   (owner, 2026-11-29):* GitHub has no `PATCH /app`. The server moves the webhook URL with
+   `PATCH /app/hook/config`; the owner pastes the new callback URL into the App's settings (setup
+   shows it and links the page), and the first sign-in on the new origin proves it. Built in
+   WP 1-16d.
 
 Until an origin is set, `:443` has no certificate and only the loopback listener answers; `/readyz`
 reports `origin_unset`. After the origin is saved but before TLS is issued, `/readyz` reports
@@ -267,11 +280,11 @@ Events: `pull_request`, `issue_comment`, `pull_request_review_comment`, `check_r
     (unknown, used, expired, or the token was rotated), `github_unreachable` (503), `github_refused`
     (502), `app_credentials_refused`, `app_mismatch`, and `private_key_invalid`.
   - **Once the App exists:** setup refuses to move the origin (`setup_step_out_of_order`); that
-    becomes the owner's action (WP 1-16c). The next step becomes `owner_claim`.
+    becomes the owner's action (WP 1-16c; *now WP 1-16d, ADR-0039*). The next step becomes `owner_claim`.
   - **The request log** on the setup listener records the path without the query, so the
     callback's one-time code never reaches a log.
   - **Not built yet:** installation selection and the webhook self-test. They gate `ready`, not
-    the claim, and arrive with the claim and webhook work.
+    the claim, and arrive with the claim and webhook work. *Built in WP 1-16c* (below).
 - **Installation selection:** list every installation the app can see and require an explicit
   choice (F-011). Never `installations[0]`. v1 stores one active installation; the model keeps the
   installation boundary so multi-installation can follow. Installation selection and the webhook
@@ -281,6 +294,38 @@ Events: `pull_request`, `issue_comment`, `pull_request_review_comment`, `check_r
   verified, the step stays incomplete and `ready` is false; the owner claim can still proceed.
 - **Reachability failure** (webhook never arrives within N minutes) shows a targeted checklist:
   DNS, TLS chain, proxy path, origin mismatch, IP allowlist on the host, SSO/WAF on the path.
+- *Owner decisions 2026-11-29 (WP 1-16c):*
+  - WP 1-16c is two PRs: 1-16c is `TRUSTED_PROXIES`, installation selection, the webhook
+    self-test, the ADR-0036 proof, and the `front` files; 1-16d is the origin move (ADR-0039).
+  - GitHub has no ping for an App's webhook, so the self-test is a **redelivery**: the server asks
+    GitHub to deliver the newest delivery again. Until webhook ingest (WP 1-23) the receiver is
+    minimal: it checks the signature and records that a signed delivery arrived; it processes no
+    event yet.
+- *As built (WP 1-16c):*
+  - **Installation selection** (owner, signed in, on the main server):
+    `GET /api/setup/installations` lists the App's installations from `GET /app/installations`
+    (App JWT), leaving out enterprise accounts and other Apps' installations.
+    `POST /api/setup/installation` takes the chosen `installation_id` and the session's CSRF
+    token. The server reads it back from GitHub (`GET /app/installations/{id}`), refuses an
+    unknown one (`installation_not_found`) or a suspended one (`installation_suspended`), and
+    stores one active `installations` row, audited `installation.selected`. Choosing it again is a
+    no-op; choosing another is `installation_selected` ("change installation" is a recovery path
+    not built yet). Never `installations[0]`.
+  - **The webhook receiver**, `POST /api/webhooks/github`: JSON only (else 415), read as raw bytes
+    up to 25 MB, `X-Hub-Signature-256` checked in constant time against the sealed webhook secret
+    (`signature_invalid`, 401; `github_app_unset`, 503, before an App exists). It is behind `Host`
+    pinning, so a delivery that counts arrived on the stored origin. It answers 202. The first
+    signed delivery on an origin's host, and the first after each test request, is recorded and
+    audited `webhook.verified`.
+  - **The self-test:** `POST /api/setup/webhook-test` (owner, CSRF; 3 a minute) reads
+    `GET /app/hook/deliveries`, asks GitHub to redeliver the newest one
+    (`POST /app/hook/deliveries/{id}/attempts`), and audits `webhook.self_test_requested`. With no
+    delivery yet it is `no_deliveries`: installing the App sends one. `GET /api/setup/webhook-test`
+    shows "webhook verified · <delivery id>" once one has arrived on this origin.
+  - **Setup order:** after the claim the next step is `installation`, then `webhook`, then
+    `provider`.
+  - `/` shows both steps as forms for the signed-in owner until WP 1-41.
+  - **Not built yet:** the reachability checklist after N minutes, and "change installation".
 
 ### Stage 3 — First owner claim
 
@@ -341,6 +386,9 @@ an App.
 - **Limits:** the public start and callback share a global limit of 60 a minute. A per-client
   limit, and the client's address in the audit (today it is Caddy's), need `TRUSTED_PROXIES`
   (WP 1-16c).
+  *As built (WP 1-16c):* each client also has its own limit of 10 a minute, ahead of the global
+  one. The client is the right-most `X-Forwarded-For` address that is not in `TRUSTED_PROXIES`
+  (Caddy's `internal` subnet in Compose), and it is the audit's `ip` on the main server.
 - **Errors:**
   - `oauth_denied`, `oauth_state_invalid`, `oauth_code_invalid`;
   - `no_installation`, `not_owner`;
@@ -418,7 +466,7 @@ Presented as a checklist with "remind me later" (advisory, not gating `ready`):
 | Master key file (`JURY_MASTER_KEY_FILE`) rotated/lost | Fail closed with `encryption_key_mismatch`; documented restore-from-backup only. |
 | Wrong installation stored | "Change installation" re-runs Stage 2 safely; pending sessions on the old installation are paused with a reason. |
 | Setup page loops / OAuth fails | App missing or OAuth callback wrong, or the Stage 2/3 order was skipped; create/verify the App, then claim; re-run Stage 1.5 if the origin is stale; `PATCH /app` updates URLs |
-| Origin changed | Validated, audited, App URLs updated; sessions re-login; banner until webhook self-test passes |
+| Origin changed | Validated, audited, App URLs updated; sessions re-login; banner until webhook self-test passes. *ADR-0039:* the webhook URL by `PATCH /app/hook/config`, the callback URL pasted by the owner on GitHub, confirmed by the first sign-in |
 | Bad domain / DNS not pointing at the host | Typed `dns_mismatch` with the records to create; origin is not saved |
 | Ports 80/443 blocked | `tls_unreachable`; the origin may be saved but `ready` is false; checklist for firewall/security group and retry |
 | TLS not issued after save | `tls_pending`; origin saved; `ready` false; fix DNS/firewall/proxy and retry; no need to re-enter the origin |
@@ -493,6 +541,9 @@ Presented as a checklist with "remind me later" (advisory, not gating `ready`):
 18. Changing the origin as owner: re-auth required, audit `origin.changed`, GitHub App URLs updated
     via `PATCH /app`, sessions re-login, and `ready` returns only after a webhook self-test on the
     new origin. More than 3 changes/hour is refused.
+    *Amended by ADR-0039 (2026-11-29):* "GitHub App URLs updated via `PATCH /app`" reads "the
+    webhook URL updated via `PATCH /app/hook/config`, and the callback URL shown for the owner to
+    paste, confirmed by the first sign-in on the new origin".
 19. With `PUBLIC_URL` set in the environment, the origin field is read-only and a change requires
     env + restart; `doctor` explains the lock.
 20. **The App is created before the owner claim.** A claim attempt with no App returns
@@ -564,7 +615,7 @@ the security test.
 | SU-04 | Is the first owner always the GitHub account that claimed, or can an operator pre-create users? | Claim creates the owner; `create-admin` covers pre-provisioned installs. |
 | SU-05 | Is the bootstrap token log line acceptable, or must it be file-only? | Log line once, plus `jury-forge setup token` to re-print; file-only if the security review asks. |
 | SU-06 | Minimum supported host: does Compose install manage Docker, or assume it? | Assume Docker + Compose present; `doctor` checks versions and refuses unsupported ones. |
-| SU-07 | Can the origin be changed after the GitHub App exists? | Yes, owner-only with re-auth, `PATCH /app`, audited, capped 3/hour (ADR-0021). |
+| SU-07 | Can the origin be changed after the GitHub App exists? | Yes, owner-only with re-auth, `PATCH /app`, audited, capped 3/hour (ADR-0021). *ADR-0039:* `PATCH /app/hook/config` for the webhook and a guided paste for the callback; there is no `PATCH /app`. |
 | SU-08 | Is `SETUP_BIND` allowed on a non-loopback interface? | No by default; explicit override only, warned and audited. |
 | SU-09 | Are bare LAN/IP origins supported? | No (DEP-10): local/homelab uses the evaluation mode with a fixture forge or a tunnel + real domain. |
 

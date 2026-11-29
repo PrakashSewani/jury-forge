@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_NAME_MAX,
   buildManifest,
+  checkFrontHookConfig,
   diffAppSurface,
   isGithubLogin,
   manifestPostUrl,
@@ -118,5 +119,27 @@ describe('the OAuth authorization URL', () => {
       code_challenge_method: 'S256',
       allow_signup: 'false',
     });
+  });
+});
+
+describe('the front proof hook-config check (ADR-0036)', () => {
+  const origin = 'https://jury.example.com';
+  const url = `${origin}/api/webhooks/github`;
+
+  it('passes with insecure_ssl 0 and the webhook URL on this origin', () => {
+    expect(checkFrontHookConfig({ url, insecureSsl: '0' }, origin)).toEqual({ ok: true });
+    expect(checkFrontHookConfig({ url, insecureSsl: ' 0 ' }, origin)).toEqual({ ok: true });
+  });
+
+  it.each([
+    [{ url, insecureSsl: '1' }, 'insecure_ssl'],
+    [{ url, insecureSsl: null }, 'insecure_ssl'],
+    [{ url: null, insecureSsl: '0' }, 'url_missing'],
+    [{ url: 'not a url', insecureSsl: '0' }, 'url_mismatch'],
+    [{ url: 'https://other.example.com/api/webhooks/github', insecureSsl: '0' }, 'url_mismatch'],
+    [{ url: `${origin}/elsewhere`, insecureSsl: '0' }, 'url_mismatch'],
+    [{ url: `http://jury.example.com/api/webhooks/github`, insecureSsl: '0' }, 'url_mismatch'],
+  ])('fails %j with %s', (config, reason) => {
+    expect(checkFrontHookConfig(config, origin)).toEqual({ ok: false, reason });
   });
 });

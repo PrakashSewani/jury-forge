@@ -4,6 +4,7 @@
 // then and stay a fallback.
 
 import type { ManifestHandoff } from './github-app-step.ts';
+import type { InstallationView, SelectedView, WebhookStatus } from './github-setup-service.ts';
 
 export const PAGE_HEADERS = {
   'content-security-policy':
@@ -122,7 +123,15 @@ separate admin action later.</p>
 }
 
 /** `GET /` until the dashboard (WP 1-41): who is signed in, and sign-in or sign-out. */
-export function homePage(input: { login: string; csrf: string } | null): string {
+/** The owner's GitHub steps on `/` (WP 1-16c); each half is an error text when GitHub failed. */
+export interface HomeSetup {
+  installations:
+    | { selected: SelectedView | null; installations: InstallationView[]; install_url: string }
+    | { error: string };
+  webhook: WebhookStatus | { error: string };
+}
+
+export function homePage(input: { login: string; csrf: string; setup?: HomeSetup } | null): string {
   if (input === null) {
     return page(
       'Jury Forge',
@@ -130,12 +139,79 @@ export function homePage(input: { login: string; csrf: string } | null): string 
 <p><a href="/api/auth/github">Sign in with GitHub</a></p>`,
     );
   }
+  const csrf = `<input type="hidden" name="csrf" value="${escapeHtml(input.csrf)}">`;
   return page(
     'Jury Forge',
     `<p>Signed in as <strong>@${escapeHtml(input.login)}</strong>.</p>
+${
+  input.setup === undefined
+    ? ''
+    : `${installationSection(input.setup.installations, csrf)}
+${webhookSection(input.setup.webhook, csrf)}`
+}
 <form method="post" action="/api/auth/logout">
-<input type="hidden" name="csrf" value="${escapeHtml(input.csrf)}">
+${csrf}
 <p><button type="submit">Sign out</button></p>
 </form>`,
   );
+}
+
+function installationSection(view: HomeSetup['installations'], csrf: string): string {
+  const title = '<h2>GitHub installation</h2>';
+  if ('error' in view)
+    return `${title}
+<p>Could not read the installations: ${escapeHtml(view.error)}</p>`;
+  if (view.selected !== null) {
+    return `${title}
+<p>Reviewing pull requests in <strong>${escapeHtml(view.selected.account)}</strong> (${view.selected.account_type}, installation ${view.selected.id}).</p>`;
+  }
+  if (view.installations.length === 0) {
+    return `${title}
+<p>The App is not installed anywhere yet. <a href="${escapeHtml(view.install_url)}">Install it on GitHub</a>, then reload this page.</p>`;
+  }
+  const options = view.installations
+    .map(
+      (i) =>
+        `<p><input type="radio" id="i-${i.id}" name="installation_id" value="${i.id}" required${i.suspended ? ' disabled' : ''}> <label for="i-${i.id}">${escapeHtml(i.account)} (${i.account_type}, ${i.repository_selection === 'all' ? 'all repositories' : 'selected repositories'}${i.suspended ? ', suspended' : ''})</label></p>`,
+    )
+    .join('\n');
+  return `${title}
+<p>Choose the installation this instance reviews. v1 reviews one.</p>
+<form method="post" action="/api/setup/installation">
+${csrf}
+${options}
+<p><button type="submit">Use this installation</button></p>
+</form>`;
+}
+
+function webhookSection(view: HomeSetup['webhook'], csrf: string): string {
+  const title = '<h2>Webhook</h2>';
+  if ('error' in view)
+    return `${title}
+<p>Could not read the webhook state: ${escapeHtml(view.error)}</p>`;
+  const state =
+    view.verified === null
+      ? '<p>Not verified yet: no signed delivery has reached this origin.</p>'
+      : `<p>Webhook verified · <code>${escapeHtml(view.verified.delivery)}</code> (${escapeHtml(view.verified.event)}, ${escapeHtml(view.verified.at)}).</p>`;
+  const requested =
+    view.requested_at === null
+      ? ''
+      : `<p>Last test requested at ${escapeHtml(view.requested_at)}. Reload to see the result.</p>`;
+  const front =
+    view.tls_mode !== 'front'
+      ? ''
+      : view.front_proof === null
+        ? '<p>TLS ends in front of this instance: the proof runs after a verified delivery.</p>'
+        : view.front_proof.ok
+          ? '<p>TLS ends in front of this instance, and GitHub verifies its certificate (<code>tls_front</code>).</p>'
+          : `<p>TLS ends in front of this instance, and the proof failed: <code>${escapeHtml(view.front_proof.reason ?? 'unknown')}</code>. Set the App's webhook to verify SSL and to <code>${escapeHtml(view.webhook_url ?? '')}</code>.</p>`;
+  return `${title}
+<p>GitHub delivers to <code>${escapeHtml(view.webhook_url ?? '')}</code>.</p>
+${state}
+${requested}
+${front}
+<form method="post" action="/api/setup/webhook-test">
+${csrf}
+<p><button type="submit">Ask GitHub to redeliver its latest webhook</button></p>
+</form>`;
 }

@@ -1,6 +1,6 @@
 // Envelope encryption, signing, receipts (technical-approach §3.9). node:crypto only.
 // M1.2: the master key loader and envelope encryption (WP 1-15a); the bootstrap token (WP 1-15b);
-// the GitHub App JWT (WP 1-16a).
+// the GitHub App JWT (WP 1-16a); the webhook signature (WP 1-16c).
 export {
   APP_JWT_BACKDATE_S,
   APP_JWT_LIFETIME_S,
@@ -32,3 +32,4 @@ export {
   MasterKeyError,
   type MasterKeyProblem,
 } from './master-key.ts';
+export { webhookSignatureValid } from './webhook-signature.ts';

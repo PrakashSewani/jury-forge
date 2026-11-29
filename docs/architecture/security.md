@@ -232,8 +232,18 @@ orgs. Joins must follow foreign-key columns; this is a review checklist item unt
   - **Single operator:** only the owner signs in (`not_owner`).
   - **Logging:** requests on both listeners are logged by path only, because the callbacks' query
     strings carry one-time codes.
-  - **Gaps until `TRUSTED_PROXIES` (WP 1-16c):** the public sign-in routes have a global limit
-    only, and the audit IP behind Caddy is Caddy's.
+  - **The client address (WP 1-16c):** the main server believes `X-Forwarded-For` only from
+    `TRUSTED_PROXIES` (Caddy's `internal` subnet in Compose; `/0` is refused) and takes the
+    right-most address that is not one of them, so a value the client sent is never the key. The
+    public sign-in routes have a per-client limit (10 a minute) ahead of the global one, and the
+    audit `ip` is that client. In the `front` variant Caddy does the same for the tunnel or load
+    balancer (`trusted_proxies_strict`) and sends `app` only the address it chose.
+  - **Owner routes (WP 1-16c):** installation selection and the webhook self-test need the owner's
+    session; their POSTs need the exact Origin and the session's CSRF token.
+  - **The webhook receiver (WP 1-16c):** the HMAC-SHA256 over the raw body, compared in constant
+    time, under the sealed webhook secret (opened at most once a minute and kept in memory). It
+    runs before anything else is read or written; only a signed delivery writes, and at most one
+    row change per origin or test request. Full ingest, its age check, and dedup are WP 1-23.
   - **Not built yet:** re-auth for sensitive actions, and the session list.
 - **CSRF:** SameSite plus an origin check plus a CSRF token for state-changing forms. Do not rely
   on `Sec-Fetch-Site` alone.

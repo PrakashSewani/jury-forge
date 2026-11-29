@@ -10,7 +10,7 @@
 //   With `PUBLIC_URL` set the URL is read-only and only the TLS mode is chosen; the DNS check is
 //   then `doctor`'s (WP 1-17). Re-sending what is stored writes nothing (invariant 2). Once the
 //   GitHub App exists, its manifest records the origin, so setup refuses to move it
-//   (`setup_step_out_of_order`); moving it is the owner's action with `PATCH /app` (WP 1-16c).
+//   (`setup_step_out_of_order`); moving it is the owner's action (ADR-0039, WP 1-16d).
 // - The GitHub App step (Stage 2) is in github-app-step.ts and uses `authorize()`.
 
 import {
@@ -32,10 +32,12 @@ import {
 } from '@jury-forge/domain';
 import {
   OriginConflictError,
+  readActiveInstallation,
   readGithubApp,
   readOriginSetting,
   readSetupState,
   readTokenStatus,
+  readWebhookCheck,
   type Store,
   verifyBootstrapToken,
   writeOriginSetting,
@@ -145,7 +147,7 @@ export class SetupService {
     ]);
     return {
       state,
-      next_step: nextSetupStep(state, { originSet: origin.origin !== null, appSet: app !== null }),
+      next_step: await this.nextStep(state),
       origin: { url: origin.origin?.url ?? null, frozen: origin.frozen, tls_mode: origin.tlsMode },
       origin_readiness: await this.#readiness(),
       token: {
@@ -167,8 +169,19 @@ export class SetupService {
 
   /** The next step, for a response after a step. */
   async nextStep(state: SetupState): Promise<SetupStep | null> {
-    const [origin, app] = await Promise.all([this.#origin.current(), readGithubApp(this.#store)]);
-    return nextSetupStep(state, { originSet: origin.origin !== null, appSet: app !== null });
+    const [origin, app, installation, check] = await Promise.all([
+      this.#origin.current(),
+      readGithubApp(this.#store),
+      readActiveInstallation(this.#store),
+      readWebhookCheck(this.#store),
+    ]);
+    const host = origin.origin?.host ?? null;
+    return nextSetupStep(state, {
+      originSet: origin.origin !== null,
+      appSet: app !== null,
+      installationSet: installation !== null,
+      webhookVerified: host !== null && check.verified?.host === host,
+    });
   }
 
   /** `POST /setup/api/token`: checks the token; the first success activates it. */

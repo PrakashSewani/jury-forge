@@ -129,7 +129,8 @@ critical value.
 | `SETUP_BIND` | no | Bootstrap listener. Compose binds `0.0.0.0:8080` inside the container and publishes `127.0.0.1:8080:8080`; a native install binds `127.0.0.1:8080`. The host publish is the loopback boundary. |
 | `DATABASE_URL` / `DATABASE_URL_FILE` | yes | Postgres connection; TLS by default. Prefer the file form — a DSN in env leaks the password via `docker inspect`. |
 | `JURY_MASTER_KEY_FILE` | yes (`app`, `worker`) | The 32-byte master key (KEK): one line, 32 random bytes in base64 (owner, 2026-11-28). A Docker secret or file, mode 0400, never group- or world-readable (refused at start); in Compose owned by 65532. Never an env value, never logged. A malformed or non-random value is refused; a key that does not open the stored probe stops the process with `encryption_key_mismatch`. `migrate` does not read it. |
-| `TRUSTED_PROXIES` | yes behind a proxy | CIDRs allowed to set forwarded headers: the pinned Compose subnet of the bundled Caddy, or the operator load balancer. Never `0.0.0.0/0`. |
+| `TRUSTED_PROXIES` | yes behind a proxy | CIDRs allowed to set forwarded headers: the pinned Compose subnet of the bundled Caddy, or the operator load balancer. Never `0.0.0.0/0`. *As built (WP 1-16c):* comma-separated addresses and CIDRs; a `/0` prefix stops the process. Compose sets `172.28.0.0/24`. |
+| `FRONT_TRUSTED_PROXIES` | `front` variant only | Caddy's, not `app`'s: the addresses Caddy believes `X-Forwarded-For` from in `compose.front.yaml`, space-separated CIDRs; default `172.28.1.0/24`, the pinned `edge` subnet (WP 1-16c). |
 | `LOG_LEVEL` | no | `info` default; `debug` warns. |
 | `METRICS_BIND` | no | Prometheus listener; internal network only. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Optional OpenTelemetry export to the operator collector; off when unset. |
@@ -265,7 +266,7 @@ Checks (technical-approach §3.12, first-run-setup acceptance criterion 2):
 
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
-| Setup page loops / OAuth fails | Origin wrong or stale after a move | Re-run the origin step; `PATCH /app` updates URLs; verify webhook delivery. |
+| Setup page loops / OAuth fails | Origin wrong or stale after a move | Re-run the origin step; the webhook URL moves with `PATCH /app/hook/config` and the callback URL is pasted on GitHub (ADR-0039); verify webhook delivery. |
 | Origin cannot be saved | DNS/ports/TLS validation failed | Fix the typed reason (`dns_mismatch`, `tls_unreachable`, `host_mismatch`); nothing is stored on failure. |
 | Setup reachable only on the host | Bootstrap is loopback-only by design | SSH tunnel to `127.0.0.1:8080`, or `jury-forge setup domain <host>` |
 | `app` and `worker` never start | The `migrate` container failed | `docker compose logs migrate`; fix the cause and re-run `docker compose up -d`. |

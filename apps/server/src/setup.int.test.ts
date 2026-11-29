@@ -82,6 +82,7 @@ async function start(
     logLevel: level as RoleEnv['logLevel'],
     setupBind: { host: '127.0.0.1', port: 0, loopback: true },
     publicUrl,
+    trustedProxies: null,
   };
   const app = await startApp({
     env,

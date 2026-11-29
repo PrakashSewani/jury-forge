@@ -1,0 +1,32 @@
+# Jury Forge — the `front` variant: TLS ends before Jury Forge, at a tunnel edge or a load balancer
+# (ADR-0036; deployment.md §4 C and C1; WP 1-16c). Use it on top of the bundle:
+#   docker compose -f compose.yaml -f compose.front.yaml up -d --wait
+# then confirm "I terminate TLS in front" in setup. Setup is reached over SSH as usual.
+#
+# - Caddy serves plain HTTP on :80 (Caddyfile.front) and publishes no host port at all.
+# - The tunnel agent is the operator's own service, not part of this bundle: put it on the `edge`
+#   network, pointed at http://caddy:80, with the origin's name as its Host header. deployment.md
+#   §4 C1 has a worked example and the paths that must stay free of challenges.
+# - A load balancer on another host instead: publish 80 only on the interface it reaches, and set
+#   FRONT_TRUSTED_PROXIES in .env to its addresses (space-separated CIDRs).
+# - `ready` needs the ADR-0036 proof instead of a certificate: a signed webhook delivery on the
+#   origin, and the App's webhook verifying SSL (`insecure_ssl` = 0).
+# Needs Compose v2.24 or later (`!reset`, `!override`).
+
+networks:
+  edge:
+    ipam:
+      # Pinned, so Caddy can trust exactly the range the tunnel agent comes from.
+      config: [{ subnet: 172.28.1.0/24 }]
+
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      FRONT_TRUSTED_PROXIES: ${FRONT_TRUSTED_PROXIES:-172.28.1.0/24}
+    volumes: !override
+      - ./Caddyfile.front:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]

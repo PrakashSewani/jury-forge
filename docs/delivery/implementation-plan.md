@@ -447,6 +447,54 @@ written.**
     - a retention job for used and expired `setup_intents`;
     - re-auth and the session list (security.md §5).
 
+**Progress (2026-11-29): WP 1-16b is merged (PR #23); WP 1-16c is written.**
+- **Owner decisions (2026-11-29):**
+  - 1-16c is two PRs: 1-16c (`TRUSTED_PROXIES`, installation selection, the webhook self-test, the
+    ADR-0036 proof, the `front` files) and 1-16d (the origin move);
+  - GitHub has no `PATCH /app`: the origin move updates the webhook URL by API and the owner pastes
+    the callback URL ([ADR-0039](../decisions/ADR-0039-origin-change-without-patch-app.md),
+    amending ADR-0021);
+  - a minimal webhook receiver until WP 1-23, and the self-test is a redelivery (GitHub has no
+    ping for an App's webhook).
+- **Built (1-16c):**
+  - **`domain`:** the ADR-0036 hook-config check; the `installation` and `webhook` setup steps.
+  - **`crypto`:** the webhook signature (HMAC-SHA256, constant-time).
+  - **`contracts`:** `TRUSTED_PROXIES` in the environment schema.
+  - **`store`:** the active installation (one, audited) and the `webhook_check` setting (the
+    verified delivery per host, the test request, the `front` proof). No migration.
+  - **`apps/server`:**
+    - `TRUSTED_PROXIES` (Fastify `trustProxy`, `/0` refused); `request.ip` in the audit and the
+      request log; a per-client limit of 10 a minute on the public sign-in routes;
+    - the App's installations, deliveries, redelivery, and hook config on the pinned client;
+    - `GithubSetup`: installation selection, the self-test, the `front` proof, the receiver;
+    - the owner routes and `POST /api/webhooks/github` (raw JSON, 25 MB);
+    - `/readyz` reports `tls_front` or `tls_front_unverified` with a reason;
+    - the two steps on `/` for the owner.
+  - **`deploy`:** `TRUSTED_PROXIES` on `app`; `compose.front.yaml` and `Caddyfile.front`.
+- **The exit so far:**
+  - integration tests through the real `app` role with a fake GitHub: installation listing and
+    selection (CSRF, unknown, another App's, suspended, repeat, a second refused), the receiver
+    (415, unsigned, a changed body, another `Host`, counted once), the self-test (no deliveries,
+    redelivery of the newest, counted again), the audit IP behind a forged `X-Forwarded-For`, the
+    per-client limit, and the `front` proof (`no_verified_delivery` → `proof_pending` →
+    `insecure_ssl` → `tls_front` after the recheck interval);
+  - store tests, including four concurrent first deliveries counting once;
+  - the smoke test: a forged `X-Forwarded-For` through Caddy is not the logged address, the
+    receiver refuses before the App, and a third phase runs the `front` variant.
+
+  **Not yet:** a real delivery from github.com, and the real tunnel (the owner's VPS, M1.2).
+- **Found on the way:**
+  - GitHub has no `PATCH /app` (ADR-0039 above);
+  - Fastify's built-in `text/plain` parser took a non-JSON webhook body, which then failed the
+    signature (401) instead of the media type (415). The route now refuses anything but raw JSON.
+- **Carried forward:**
+  - **1-16d:** the origin move (ADR-0039): re-auth, validation, `PATCH /app/hook/config`, the
+    callback paste step, sessions ended, the 3-per-hour cap, and the self-test and proof again.
+  - **WP 1-17:** `doctor` re-checks `insecure_ssl` (ADR-0036 §4).
+  - **WP 1-23:** full ingest replaces the minimal receiver (dedup, age check, persist and enqueue).
+  - **Later:** "change installation" (a recovery path), the reachability checklist after N
+    minutes.
+
 ### M1.3 — Providers and egress
 
 | WP | Title | Size | Contents | Done when |

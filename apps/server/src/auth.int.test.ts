@@ -1,17 +1,25 @@
 // WP 1-16b: the owner claim, sign-in, sessions, and CSRF through the real `app` role against
-// PostgreSQL 17. GitHub is a fake transport that checks the PKCE verifier against the challenge.
-import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+// PostgreSQL 17. GitHub is the fixture's fake transport, which checks the PKCE verifier against
+// the challenge.
+import { randomBytes } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { MasterKey } from '@jury-forge/crypto';
-import { REQUIRED_EVENTS, REQUIRED_PERMISSIONS } from '@jury-forge/domain';
 import { migrate } from '@jury-forge/store';
 import { requireContainerRuntime, startPostgres } from '@jury-forge/testkit';
 import pg from 'pg';
-import { request } from 'undici';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startApp } from './app.ts';
 import type { RoleEnv } from './env.ts';
-import type { GithubResponse, GithubTransport } from './github-client.ts';
+import {
+  APP,
+  CLIENT_SECRET,
+  call,
+  cookieFrom,
+  FakeGithub,
+  HOST,
+  ORIGIN,
+  PEM,
+} from './github.fixture.ts';
 import { createLogger } from './logger.ts';
 
 const runtime = await requireContainerRuntime();
@@ -42,99 +50,6 @@ async function query<T>(url: string, text: string): Promise<T[]> {
   }
 }
 
-const ORIGIN = 'https://jury.example.com';
-const HOST = 'jury.example.com';
-const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const PEM = rsa.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
-const CLIENT_SECRET = `cs_${randomBytes(12).toString('hex')}`;
-const APP = {
-  id: 9001,
-  slug: 'jury-forge-test',
-  client_id: 'Iv23.claim',
-  html_url: 'https://github.com/apps/jury-forge-test',
-  owner: { login: 'Acme', type: 'Organization' },
-  permissions: { ...REQUIRED_PERMISSIONS },
-  events: [...REQUIRED_EVENTS],
-};
-
-/** The fake GitHub: who signs in, which installations they see, and the PKCE check. */
-class FakeGithub {
-  user: { id: number; login: string; name: string | null; avatar_url: string | null } = {
-    id: 583231,
-    login: 'octocat',
-    name: 'The Octocat',
-    avatar_url: null,
-  };
-  installations = [{ id: 11, app_id: 9001, account: { login: 'Acme' } }];
-  challenges = new Map<string, string>(); // code -> code_challenge
-  exchanged: Record<string, string>[] = [];
-  transport: GithubTransport = async (input): Promise<GithubResponse> => {
-    if (input.url === 'https://api.github.com/app') return { status: 200, body: APP };
-    if (input.url === 'https://github.com/login/oauth/access_token') {
-      const body = input.json ?? {};
-      this.exchanged.push(body);
-      const challenge = this.challenges.get(body['code'] ?? '');
-      const verified =
-        challenge !== undefined &&
-        createHash('sha256')
-          .update(body['code_verifier'] ?? '')
-          .digest('base64url') === challenge;
-      if (!verified || body['client_secret'] !== CLIENT_SECRET) {
-        return { status: 200, body: { error: 'bad_verification_code' } };
-      }
-      return { status: 200, body: { access_token: `ghu_${body['code']}` } };
-    }
-    if (input.url === 'https://api.github.com/user') return { status: 200, body: this.user };
-    if (input.url.startsWith('https://api.github.com/user/installations')) {
-      return { status: 200, body: { total_count: 1, installations: this.installations } };
-    }
-    return { status: 404, body: {} };
-  };
-  /** GitHub's authorize page: remember the challenge under a fresh code. */
-  authorize(authorizeUrl: string): { code: string; state: string } {
-    const url = new URL(authorizeUrl);
-    const code = randomBytes(8).toString('hex');
-    this.challenges.set(code, url.searchParams.get('code_challenge') as string);
-    return { code, state: url.searchParams.get('state') as string };
-  }
-}
-
-/** A response read whole. `fetch` cannot send a `Host` header, so the main server is called with
- * undici's `request`, which can: the main server pins `Host` to the stored origin. */
-interface Reply {
-  status: number;
-  location: string | undefined;
-  setCookies: string[];
-  body: string;
-  json(): unknown;
-}
-
-async function call(
-  url: string,
-  init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {},
-): Promise<Reply> {
-  const response = await request(url, {
-    method: init.method ?? 'GET',
-    headers: init.headers ?? {},
-    ...(init.body === undefined ? {} : { body: init.body }),
-  });
-  const body = await response.body.text();
-  const raw = response.headers['set-cookie'];
-  const location = response.headers['location'];
-  return {
-    status: response.statusCode,
-    location: typeof location === 'string' ? location : undefined,
-    setCookies: raw === undefined ? [] : Array.isArray(raw) ? raw : [raw],
-    body,
-    json: () => JSON.parse(body),
-  };
-}
-
-function cookieFrom(response: Reply, name: string): string | undefined {
-  const line = response.setCookies.find((value) => value.startsWith(`${name}=`));
-  return line?.split(';')[0]?.slice(name.length + 1);
-}
-
 describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)', () => {
   beforeAll(async () => {
     container = await startPostgres();
@@ -160,6 +75,7 @@ describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)
       logLevel: 'trace',
       setupBind: { host: '127.0.0.1', port: 0, loopback: true },
       publicUrl: null,
+      trustedProxies: null,
     };
     const app = await startApp({
       env,
@@ -313,7 +229,8 @@ describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)
       const state = (await (
         await fetch(`http://127.0.0.1:${app.setupPort}/setup/api/state`)
       ).json()) as Record<string, unknown>;
-      expect(state).toMatchObject({ state: 'claimed', next_step: 'provider' });
+      // WP 1-16c: the installation and the webhook self-test come next.
+      expect(state).toMatchObject({ state: 'claimed', next_step: 'installation' });
       expect(await query(url, 'select slug, name from orgs')).toEqual([
         { slug: 'acme', name: 'Acme' },
       ]);
