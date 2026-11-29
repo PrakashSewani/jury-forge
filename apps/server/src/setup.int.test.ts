@@ -10,6 +10,7 @@ import { type Origin, PAUSE_FAILURES } from '@jury-forge/domain';
 import { migrate } from '@jury-forge/store';
 import { requireContainerRuntime, startPostgres } from '@jury-forge/testkit';
 import pg from 'pg';
+import { request } from 'undici';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type RunningApp, startApp } from './app.ts';
 import type { DnsLookup } from './dns-check.ts';
@@ -207,10 +208,13 @@ describe.runIf(runtime)('setup API through the app role (WP 1-15b)', () => {
         changed: true,
         origin_readiness: { state: 'tls_front_unverified' },
       });
-      const other = await fetch(`http://127.0.0.1:${app.appPort}/`, {
-        headers: { host: 'other.example.com' },
-      });
-      expect(other.status).toBe(421);
+      // `fetch` cannot set `Host`; undici's `request` can. The stored origin is served, another
+      // name is 421 (ADR-0021).
+      const hostCall = async (host: string) =>
+        (await request(`http://127.0.0.1:${app.appPort}/api/auth/session`, { headers: { host } }))
+          .statusCode;
+      expect(await hostCall('other.example.com')).toBe(421);
+      expect(await hostCall('jury.example.com')).toBe(401);
 
       const actions = await query<{ action: string; actor_type: string }>(
         url,

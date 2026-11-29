@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16a written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16b written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,20 +18,60 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-15b are merged (PRs #17–#21; 1-15b is merge
-`9f406e7`). WP 1-16 is three PRs (owner, 2026-11-29); 1-16a (the GitHub App) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-16a are merged (PRs #17–#22; 1-16a is merge
+`f529b7c`). WP 1-16b (the owner claim, sign-in, and sessions) is written (below).
 
-**Branch:** `feat/github-app` (WP 1-16a); it lands in `dev` through its pull request.
+**Branch:** `feat/owner-claim` (WP 1-16b); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-16b**, after 1-16a merges:
-- GitHub OAuth start and callback on the public origin;
-- the claim intent;
-- the first-owner claim: user, owner, token disabled, state → `claimed`;
-- hashed sessions with `HttpOnly; Secure; SameSite=Lax` and CSRF;
-- installation selection.
+**Next action:** **WP 1-16c**, after 1-16b merges:
+- installation selection (never `installations[0]`) and the webhook self-test;
+- the ADR-0036 `front` proof;
+- the origin change with `PATCH /app`, re-auth, and the 3-per-hour cap;
+- the `front` deployment files;
+- `TRUSTED_PROXIES`.
 
-Its exit, "clean-VM setup reaches claimed", needs the owner's GitHub account for the real round
-trip.
+**Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
+needs your GitHub account and a public DNS name. Everything up to the claim is built and tested
+against a fake GitHub.
+
+### Landed this session (2026-11-29, WP 1-16b owner claim and sessions)
+
+- **Owner decisions (2026-11-29):**
+  - no email check;
+  - install before the claim (`no_installation`);
+  - installation selection and the self-test move to 1-16c.
+
+  Recorded in first-run-setup Stage 3.
+- **Built:**
+  - **`store`:** migration 0010 (claim and login intents), the one-transaction claim, and
+    sessions.
+  - **`apps/server`:**
+    - the OAuth calls (PKCE);
+    - `AuthService`;
+    - `POST /setup/api/claim` on loopback;
+    - `GET /api/auth/github`, its callback, `POST /api/auth/github/claim`, `GET /api/auth/session`,
+      and `POST /api/auth/logout` on the main server;
+    - `__Host-` cookies, CSRF by exact Origin plus a derived token, owner-only sign-in;
+    - path-only request logs on the main server;
+    - `GET /`.
+- **Verified:**
+  - `pnpm check` green locally (Windows): 327 unit and 94 integration tests;
+  - the claim and sign-in flow end to end through the `app` role, with a fake GitHub that checks
+    PKCE: no installation, a bad verifier, a replayed state, four CSRF failures, the claim, a
+    replayed confirmation, owner sign-in, a stranger refused, sign-out; no secret in logs or audit;
+  - concurrent claims in the store: one wins, one refusal audited;
+  - the smoke test's new checks, syntax-checked here; they run in the CI `image` job.
+  - **Not verified:** the round trip with real github.com (owner action, above).
+- **Found and fixed:**
+  - the claim refusal's audit row was rolled back by its own throw;
+  - WP 1-15b's Host-pinning check used `fetch`, which cannot send `Host`, so it passed without
+    testing pinning. It now uses undici's `request`.
+- **Docs:**
+  - first-run-setup Stage 3;
+  - `security.md` §5 (as built);
+  - `deployment.md` §2 (routes);
+  - `data-model.md` (`setup_intents`);
+  - the plan.
 
 ### Landed this session (2026-11-29, WP 1-16a GitHub App)
 

@@ -5,11 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   convertManifest,
   createGithubTransport,
+  exchangeOAuthCode,
   GithubApiError,
   type GithubTransport,
   GithubUnreachableError,
   getAuthenticatedApp,
+  getUser,
+  listUserInstallations,
   MAX_RESPONSE_BYTES,
+  OAuthCodeError,
 } from './github-client.ts';
 
 const APP = {
@@ -101,6 +105,73 @@ describe('GitHub setup calls', () => {
   });
 });
 
+describe('GitHub OAuth calls', () => {
+  const exchange = {
+    clientId: 'Iv23.x',
+    clientSecret: 'cs',
+    code: 'abc123',
+    redirectUri: 'https://jury.example.com/api/auth/github/callback',
+    codeVerifier: 'v'.repeat(43),
+  };
+
+  it('exchanges the code with the PKCE verifier on github.com', async () => {
+    const calls: unknown[] = [];
+    expect(await exchangeOAuthCode(fake(200, { access_token: 'ghu_x' }, calls), exchange)).toBe(
+      'ghu_x',
+    );
+    expect(calls).toEqual([
+      {
+        method: 'POST',
+        url: 'https://github.com/login/oauth/access_token',
+        headers: { accept: 'application/json' },
+        json: {
+          client_id: 'Iv23.x',
+          client_secret: 'cs',
+          code: 'abc123',
+          redirect_uri: 'https://jury.example.com/api/auth/github/callback',
+          code_verifier: 'v'.repeat(43),
+        },
+      },
+    ]);
+  });
+
+  it('turns an OAuth error into OAuthCodeError, and refuses a malformed code unsent', async () => {
+    await expect(
+      exchangeOAuthCode(fake(200, { error: 'bad_verification_code' }), exchange),
+    ).rejects.toMatchObject({ name: 'OAuthCodeError', error: 'bad_verification_code' });
+    const calls: unknown[] = [];
+    await expect(
+      exchangeOAuthCode(fake(200, {}, calls), { ...exchange, code: 'a/b' }),
+    ).rejects.toBeInstanceOf(OAuthCodeError);
+    expect(calls).toEqual([]);
+    await expect(exchangeOAuthCode(fake(502, null), exchange)).rejects.toMatchObject({
+      status: 502,
+    });
+  });
+
+  it('reads the user and the installations they can see', async () => {
+    expect(
+      await getUser(fake(200, { id: 5, login: 'octo', name: null, avatar_url: 'a' }), 't'),
+    ).toEqual({ id: 5, login: 'octo', name: null, avatarUrl: 'a' });
+    await expect(getUser(fake(200, { login: 'octo' }), 't')).rejects.toMatchObject({ status: 502 });
+    await expect(getUser(fake(401, {}), 't')).rejects.toMatchObject({ status: 401 });
+    expect(
+      await listUserInstallations(
+        fake(200, {
+          total_count: 2,
+          installations: [
+            { id: 1, app_id: 9, account: { login: 'acme' } },
+            { id: 'x', app_id: 9, account: { login: 'junk' } },
+          ],
+        }),
+        't',
+      ),
+    ).toEqual([{ id: 1, appId: 9, account: 'acme' }]);
+    await expect(listUserInstallations(fake(200, {}), 't')).rejects.toMatchObject({ status: 502 });
+    await expect(listUserInstallations(fake(403, {}), 't')).rejects.toMatchObject({ status: 403 });
+  });
+});
+
 describe('the pinned transport', () => {
   let server: Server;
   let origin: string;
@@ -114,6 +185,15 @@ describe('the pinned transport', () => {
       } else if (req.url === '/huge') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(Buffer.alloc(MAX_RESPONSE_BYTES + 1, 0x20));
+      } else if (req.url === '/echo') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ type: req.headers['content-type'], body }));
+        });
       } else if (req.url === '/text') {
         res.writeHead(200).end('not json');
       } else {
@@ -156,10 +236,19 @@ describe('the pinned transport', () => {
       );
     }
     expect(seen.length).toBe(before);
-    // The default pin is api.github.com only.
+    // The default pin is api.github.com and github.com only.
     await expect(
       createGithubTransport()({ method: 'GET', url: `${origin}/app`, headers: {} }),
     ).rejects.toThrow(/not a GitHub origin/);
+    await expect(
+      createGithubTransport()({ method: 'GET', url: 'https://gist.github.com/x', headers: {} }),
+    ).rejects.toThrow(/not a GitHub origin/);
+  });
+
+  it('sends a JSON body', async () => {
+    expect(
+      await transport()({ method: 'POST', url: `${origin}/echo`, headers: {}, json: { a: 'b' } }),
+    ).toEqual({ status: 200, body: { type: 'application/json', body: '{"a":"b"}' } });
   });
 
   it('does not follow redirects', async () => {

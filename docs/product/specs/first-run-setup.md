@@ -303,6 +303,50 @@ an App.
    role/SSO feature builds on it. An instance with an owner but no working callback URL is not
    `ready`.
 
+*Owner decisions 2026-11-29 (WP 1-16b):*
+- **No email check.** The pinned App surface has no `email_addresses` permission. Identity is the
+  GitHub user id from `/user`, and the MVP stores no email. This amends step 2's "verified email".
+- **Install before the claim.** The claimant must see an installation of this App
+  (`GET /user/installations`), else `no_installation` with the install link. So the order is:
+  create the App, install it, sign in and claim.
+- **Installation selection and the webhook self-test move to WP 1-16c,** with the ADR-0036 proof.
+  They gate `ready`, not the claim.
+
+*As built (WP 1-16b):*
+- **Start (loopback):** `POST /setup/api/claim` takes the token. It needs the origin and the App
+  (else `setup_step_out_of_order`, criterion 20). It stores an `owner_claim` intent with a PKCE
+  verifier (RFC 7636, S256) and sends the browser to GitHub's OAuth page for the App's own client.
+  The redirect is the stored origin's `/api/auth/github/callback`.
+- **Callback (public origin, Host-pinned):**
+  - it uses the intent once and exchanges the code with the verifier on `github.com`;
+  - it reads `/user` and `/user/installations`; the user's GitHub token is then dropped, never
+    stored;
+  - nothing is written yet: an `owner_claim_confirm` intent holds the identity, a 10-minute
+    `__Host-jf_claim` cookie holds its nonce, and the page shows who will become the owner.
+- **Confirmation:**
+  - `POST /api/auth/github/claim` needs the exact stored origin in `Origin`, and the form's CSRF
+    token derived from the cookie's nonce;
+  - the confirmation is used once;
+  - one transaction then writes the user, the org's owner, slug, and name (the App's owner
+    account), disables every live token (`claimed`), moves the state to `claimed`, and audits
+    `owner_claimed` with IP and user agent;
+  - it opens the first session (`__Host-jf_session`). A concurrent second claim is refused and
+    audited as `setup.claim_refused`.
+- **Sign-in after the claim:** `GET /api/auth/github` starts it with a `login` intent. MVP has a
+  single operator: only the owner's GitHub account may sign in, and anyone else gets `not_owner`
+  (audited `auth.login_refused`).
+- **Sign-out:** `POST /api/auth/logout` needs the exact Origin and the session's CSRF token. It
+  revokes the session (`auth.signed_out`).
+- **`GET /`** shows who is signed in until the dashboard (WP 1-41).
+- **Limits:** the public start and callback share a global limit of 60 a minute. A per-client
+  limit, and the client's address in the audit (today it is Caddy's), need `TRUSTED_PROXIES`
+  (WP 1-16c).
+- **Errors:**
+  - `oauth_denied`, `oauth_state_invalid`, `oauth_code_invalid`;
+  - `no_installation`, `not_owner`;
+  - `claim_expired`, `csrf_failed`, `cross_origin`, `instance_claimed`;
+  - `github_unreachable`, `github_refused`.
+
 ### Stage 4 — Provider, model, and key
 
 Follows [`provider-model-discovery.md`](provider-model-discovery.md): key validated before storage,

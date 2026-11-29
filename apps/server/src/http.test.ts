@@ -337,6 +337,11 @@ describe('setup server', () => {
         answer('manifest', { body, setupHost: context.setupHost }, context.ip, HANDOFF as never),
       completeManifest: (query, context) => answer('callback', query, context.ip, CREATED as never),
       enterApp: (body, context) => answer('app', body, context.ip, CREATED as never),
+      startClaim: (body, context) =>
+        answer('claim', body, context.ip, {
+          authorize_url: 'https://github.com/login/oauth/authorize?state=x',
+          expires_at: '2026-11-29T10:00:00.000Z',
+        }),
     };
   }
 
@@ -548,6 +553,25 @@ describe('setup server', () => {
     expect(problem.body).toContain('<code>setup_intent_invalid</code>');
     await app.close();
     await failing.close();
+  });
+
+  it('starts the claim: JSON for a client, a 303 to GitHub for a browser form', async () => {
+    const app = buildSetupServer({ logger, setup: fakeSetup() });
+    const json = await app.inject({
+      method: 'POST',
+      url: '/setup/api/claim',
+      payload: { token: 't' },
+    });
+    expect(json.json()).toMatchObject({ authorize_url: expect.stringContaining('github.com') });
+    const form = await app.inject({
+      method: 'POST',
+      url: '/setup/api/claim',
+      headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'token=t',
+    });
+    expect(form.statusCode).toBe(303);
+    expect(form.headers.location).toBe('https://github.com/login/oauth/authorize?state=x');
+    await app.close();
   });
 
   it('hides an unexpected error, and maps malformed or oversized bodies to 4xx', async () => {

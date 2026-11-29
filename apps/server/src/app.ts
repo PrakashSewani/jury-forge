@@ -6,6 +6,7 @@
 
 import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@jury-forge/store';
 import type { Logger } from 'pino';
+import { AuthService } from './auth-service.ts';
 import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { GithubAppStep } from './github-app-step.ts';
@@ -60,9 +61,30 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     publicUrl: env.publicUrl,
     probe: options.tlsProbe ?? createTlsProbe(),
   });
+  const github = options.github ?? createGithubTransport();
+  const setupService = new SetupService({
+    store,
+    origin,
+    dns: options.dns ?? createDnsLookup(),
+    onReadinessError: (error) =>
+      logger.warn({ listener: 'setup', err: error }, 'cannot read the origin state'),
+    onPause: (until) =>
+      logger.error(
+        { listener: 'setup', code: 'setup_paused', paused_until: until.toISOString() },
+        'too many wrong setup tokens: setup is paused for 15 minutes',
+      ),
+  });
+  const auth = new AuthService({
+    store,
+    setup: setupService,
+    origin,
+    github,
+    masterKey: env.masterKey,
+  });
   const app = buildAppServer({
     logger,
     origin,
+    auth,
     readiness: async (): Promise<AppComponents> => {
       const components = await checkReadiness(store, {
         onError: (component, error) =>
@@ -83,22 +105,11 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     },
   });
   const setupLogger = logger.child({ listener: 'setup' });
-  const setupService = new SetupService({
-    store,
-    origin,
-    dns: options.dns ?? createDnsLookup(),
-    onReadinessError: (error) => setupLogger.warn({ err: error }, 'cannot read the origin state'),
-    onPause: (until) =>
-      setupLogger.error(
-        { code: 'setup_paused', paused_until: until.toISOString() },
-        'too many wrong setup tokens: setup is paused for 15 minutes',
-      ),
-  });
   const appStep = new GithubAppStep({
     store,
     setup: setupService,
     origin,
-    github: options.github ?? createGithubTransport(),
+    github,
     masterKey: env.masterKey,
   });
   const setup = buildSetupServer({
@@ -110,6 +121,7 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
       startManifest: (body, context) => appStep.startManifest(body, context),
       completeManifest: (query, context) => appStep.completeManifest(query, context),
       enterApp: (body, context) => appStep.enterApp(body, context),
+      startClaim: (body, context) => auth.startClaim(body, context),
     },
   });
   const stop = async () => {

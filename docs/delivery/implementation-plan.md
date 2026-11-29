@@ -399,6 +399,54 @@ written.**
   - **WP 1-18:** the pinned client moves under the egress dispatcher.
   - **WP 1-41:** the setup pages replace `GET /setup`.
 
+**Progress (2026-11-29): WP 1-16a is merged (PR #22); 1-16b is written.**
+- **Owner decisions (2026-11-29):**
+  - no email check: the pinned surface has no `email_addresses` permission;
+  - the claimant must see an installation of the App (install before the claim);
+  - installation selection and the webhook self-test move to 1-16c.
+- **Built (1-16b):**
+  - **`domain`:** the OAuth authorization URL with PKCE.
+  - **`store`:**
+    - migration 0010 widens `setup_intents` with `owner_claim_confirm`, `login`, the PKCE
+      verifier, and the claimant;
+    - the claim in one transaction (user, owner, org slug and name, tokens disabled, state →
+      `claimed`, `owner_claimed`, first session);
+    - sessions with idle and absolute limits, a sliding idle limit, and revocation.
+  - **`apps/server`:**
+    - the OAuth calls on the pinned client (`github.com` added for the token exchange);
+    - `AuthService`;
+    - the claim start on the loopback listener;
+    - callback, confirmation, sign-in, session, and sign-out on the main server;
+    - `__Host-` cookies;
+    - CSRF by exact Origin plus a derived token;
+    - a global limit on the public sign-in routes;
+    - path-only request logs on the main server;
+    - a minimal `GET /`.
+- **The exit so far:**
+  - integration tests through the real `app` role, with a fake GitHub that checks PKCE;
+  - store tests, including concurrent claims;
+  - the smoke test: `/` is 200 and `/api/auth/session` is 401 through Caddy, and the claim before
+    the App is out of order.
+
+  **Not yet:** "clean-VM setup reaches claimed" with real github.com. It needs the owner's GitHub
+  account and a public DNS name.
+- **Found on the way:**
+  - the claim refusal's audit row was rolled back by the throw. It now returns from the
+    transaction, then throws;
+  - `fetch` cannot set `Host`, so WP 1-15b's "other Host gets 421" check passed without testing
+    pinning. It now uses undici's `request` and also checks that the origin is served.
+- **Carried forward:**
+  - **1-16c:**
+    - installation selection (never `installations[0]`) and the webhook self-test;
+    - the ADR-0036 proof;
+    - `PATCH /app` with re-auth and the 3-per-hour cap;
+    - the `front` files;
+    - `TRUSTED_PROXIES` (per-client limits on the public sign-in routes, and the client IP in the
+      audit).
+  - **Later:**
+    - a retention job for used and expired `setup_intents`;
+    - re-auth and the session list (security.md §5).
+
 ### M1.3 — Providers and egress
 
 | WP | Title | Size | Contents | Done when |

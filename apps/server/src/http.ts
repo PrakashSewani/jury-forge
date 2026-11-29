@@ -4,7 +4,8 @@
 //   under `/setup/api/` (WP 1-15b): `GET state`, `POST token`, and `POST origin` (Stage 1.5); the
 //   GitHub App step (WP 1-16a): `POST github/manifest`, its callback
 //   `GET /setup/github/manifest/callback`, and `POST github/app` (manual entry); and a minimal
-//   `GET /setup` page for the browser round trip. The claim arrives with WP 1-16b.
+//   `GET /setup` page for the browser round trip; and `POST claim`, the claim's start (WP 1-16b).
+// - the main server also serves sign-in and the claim's public half (auth-routes.ts, WP 1-16b).
 //
 // The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
 // so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
@@ -29,18 +30,20 @@ import type { ComponentState, StoreReadiness } from '@jury-forge/store';
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
-  type FastifyReply,
   type FastifyRequest,
 } from 'fastify';
+import { type AuthPort, addAuthRoutes } from './auth-routes.ts';
+import type { AuthService } from './auth-service.ts';
 import type { GithubAppStep } from './github-app-step.ts';
-import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
 import {
-  appCreatedPage,
-  manifestHandoffPage,
-  PAGE_HEADERS,
-  problemPage,
-  setupHomePage,
-} from './setup-pages.ts';
+  addFormParser,
+  addPathOnlyLogging,
+  addProblemHandler,
+  sendProblem,
+  wantsHtml,
+} from './http-common.ts';
+import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
+import { appCreatedPage, manifestHandoffPage, PAGE_HEADERS, setupHomePage } from './setup-pages.ts';
 import { SetupProblem, type SetupService } from './setup-service.ts';
 
 export const APP_PORT = 3000;
@@ -72,6 +75,8 @@ export interface AppServerOptions {
   origin: OriginPort;
   /** The setup state for the `/readyz` body; omitted when not given. */
   setup?: () => Promise<SetupReadiness>;
+  /** Sign-in and the claim's public half (WP 1-16b); omitted in tests that do not need it. */
+  auth?: AuthPort;
 }
 
 declare module 'fastify' {
@@ -89,8 +94,12 @@ const FORWARDING_HEADERS = [
 ];
 
 export function buildAppServer(options: AppServerOptions): FastifyInstance {
-  const app = Fastify({ loggerInstance: options.logger });
+  // The OAuth callback's query carries a one-time code, so requests are logged by path only.
+  const app = Fastify({ loggerInstance: options.logger, disableRequestLogging: true });
   const { origin } = options;
+  addPathOnlyLogging(app);
+  addFormParser(app);
+  addProblemHandler(app, 'app');
 
   // Routing runs before onRequest, so the route's own flag decides, not a path prefix.
   app.addHook('onRequest', async (request, reply) => {
@@ -141,6 +150,8 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
+  if (options.auth !== undefined) addAuthRoutes(app, options.auth);
+
   // Caddy's on-demand TLS `ask` (deployment.md §4): 200 allows a certificate, anything else refuses.
   app.get<{ Querystring: { domain?: string } }>(
     '/api/internal/tls/allow',
@@ -169,7 +180,8 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
 }
 
 export type SetupPort = Pick<SetupService, 'status' | 'activate' | 'setOrigin'> &
-  Pick<GithubAppStep, 'startManifest' | 'completeManifest' | 'enterApp'>;
+  Pick<GithubAppStep, 'startManifest' | 'completeManifest' | 'enterApp'> &
+  Pick<AuthService, 'startClaim'>;
 
 export const SETUP_BODY_LIMIT = 8 * 1024;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -187,29 +199,8 @@ export function buildSetupServer(options: {
     disableRequestLogging: true,
   });
   const { setup } = options;
-  app.addHook('onResponse', async (request, reply) => {
-    request.log.info(
-      {
-        // Not `req`/`res`: Fastify's serializers would rebuild those from the full URL.
-        http: {
-          method: request.method,
-          path: request.url.split('?')[0],
-          remoteAddress: request.socket.remoteAddress,
-          statusCode: reply.statusCode,
-        },
-        responseTime: reply.elapsedTime,
-      },
-      'request completed',
-    );
-  });
-
-  app.addContentTypeParser(
-    'application/x-www-form-urlencoded',
-    { parseAs: 'string' },
-    (_request, body, done) => {
-      done(null, Object.fromEntries(new URLSearchParams(body as string)));
-    },
-  );
+  addPathOnlyLogging(app);
+  addFormParser(app);
 
   app.addHook('onRequest', async (request, reply) => {
     if (!isLoopbackHost(request.headers.host)) {
@@ -223,15 +214,7 @@ export function buildSetupServer(options: {
     }
   });
 
-  app.setErrorHandler((error, request, reply) => {
-    if (error instanceof SetupProblem) return sendProblem(reply, error);
-    const status = (error as { statusCode?: unknown }).statusCode;
-    if (typeof status === 'number' && status >= 400 && status < 500) {
-      return sendProblem(reply, new SetupProblem(status, 'invalid_request', 'Bad request.'));
-    }
-    request.log.error({ err: error }, 'setup request failed');
-    return sendProblem(reply, new SetupProblem(500, 'internal', 'Setup failed; see the app log.'));
-  });
+  addProblemHandler(app, 'setup');
 
   addHealthz(app, false);
 
@@ -263,6 +246,14 @@ export function buildSetupServer(options: {
         .send(appCreatedPage(created));
     }
     return reply.header('cache-control', 'no-store').send(created);
+  });
+  // The claim starts here, with the token, and continues on the public origin (auth-routes.ts).
+  app.post('/setup/api/claim', async (request, reply) => {
+    const started = await setup.startClaim(request.body, context(request));
+    if (wantsHtml(request)) {
+      return reply.header('cache-control', 'no-store').redirect(started.authorize_url, 303);
+    }
+    return reply.header('cache-control', 'no-store').send(started);
   });
   app.post('/setup/api/github/app', async (request, reply) =>
     reply
@@ -308,32 +299,6 @@ function isCrossOrigin(request: FastifyRequest): boolean {
 
 function context(request: FastifyRequest): { ip: string; requestId: string } {
   return { ip: request.socket.remoteAddress ?? 'unknown', requestId: request.id };
-}
-
-function wantsHtml(request: FastifyRequest): boolean {
-  return (request.headers.accept ?? '').includes('text/html');
-}
-
-function sendProblem(reply: FastifyReply, problem: SetupProblem): FastifyReply {
-  if (problem.retryAfter !== null) reply.header('retry-after', String(problem.retryAfter));
-  if (wantsHtml(reply.request)) {
-    return reply
-      .code(problem.status)
-      .headers(PAGE_HEADERS)
-      .type('text/html; charset=utf-8')
-      .send(problemPage(problem.status, problem.code, problem.message));
-  }
-  return reply
-    .code(problem.status)
-    .header('cache-control', 'no-store')
-    .type('application/problem+json')
-    .send({
-      type: 'about:blank',
-      status: problem.status,
-      code: problem.code,
-      detail: problem.message,
-      ...problem.extra,
-    });
 }
 
 function addHealthz(app: FastifyInstance, internal: boolean): void {

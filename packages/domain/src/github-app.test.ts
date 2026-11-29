@@ -5,6 +5,7 @@ import {
   diffAppSurface,
   isGithubLogin,
   manifestPostUrl,
+  oauthAuthorizeUrl,
   REQUIRED_EVENTS,
   REQUIRED_PERMISSIONS,
   surfaceMatches,
@@ -95,5 +96,27 @@ describe('the manifest', () => {
     ['', false],
   ])('isGithubLogin(%s) is %s', (login, ok) => {
     expect(isGithubLogin(login)).toBe(ok);
+  });
+});
+
+describe('the OAuth authorization URL', () => {
+  it('uses the stored origin callback, the state, and an S256 challenge', () => {
+    const url = new URL(
+      oauthAuthorizeUrl({
+        clientId: 'Iv23.x',
+        origin: 'https://jury.example.com',
+        state: 'st',
+        codeChallenge: 'ch',
+      }),
+    );
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'Iv23.x',
+      redirect_uri: 'https://jury.example.com/api/auth/github/callback',
+      state: 'st',
+      code_challenge: 'ch',
+      code_challenge_method: 'S256',
+      allow_signup: 'false',
+    });
   });
 });

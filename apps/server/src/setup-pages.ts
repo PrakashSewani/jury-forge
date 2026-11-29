@@ -1,6 +1,7 @@
-// Minimal HTML for the steps that need a browser (WP 1-16a): the manifest flow is a form post to
-// GitHub and a redirect back. No JavaScript, no external resources, and a strict CSP. The real
-// setup UI is WP 1-41; these pages keep the flow usable until then and stay a fallback.
+// Minimal HTML for the steps that need a browser: the manifest flow (WP 1-16a) and the claim and
+// sign-in (WP 1-16b) are form posts and redirects through GitHub. No JavaScript, no external
+// resources, and a strict CSP. The real setup UI is WP 1-41; these pages keep the flow usable until
+// then and stay a fallback.
 
 import type { ManifestHandoff } from './github-app-step.ts';
 
@@ -54,6 +55,13 @@ each form. The token is sent in the form body only.</p>
 <p><label for="g-owner">Organization that owns the App (leave empty for your account)</label><br><input id="g-owner" name="owner" type="text" maxlength="39"></p>
 <p><button type="submit">Continue to GitHub</button></p>
 </form>
+<h2>3. Sign in and claim</h2>
+<p>Install the App first. Then sign in with the GitHub account that will own this instance. GitHub
+sends you to the public origin to confirm.</p>
+<form method="post" action="/setup/api/claim">
+<p><label for="c-token">Setup token</label><br><input id="c-token" name="token" type="password" autocomplete="off" required></p>
+<p><button type="submit">Sign in with GitHub</button></p>
+</form>
 <p>Progress: <a href="/setup/api/state">setup state</a>.</p>`,
   );
 }
@@ -89,5 +97,45 @@ export function problemPage(status: number, code: string, detail: string): strin
     'Setup could not continue',
     `<p>${escapeHtml(detail)}</p>
 <p>Code: <code>${escapeHtml(code)}</code> (HTTP ${status}). <a href="/setup">Back to setup</a>.</p>`,
+  );
+}
+
+/** The claim's confirmation (Stage 3 step 2): nothing is written until the operator confirms. */
+export function claimConfirmPage(input: {
+  login: string;
+  name: string | null;
+  installations: string[];
+  csrf: string;
+}): string {
+  const who = input.name === null ? `@${input.login}` : `${input.name} (@${input.login})`;
+  return page(
+    'Confirm the owner',
+    `<p><strong>${escapeHtml(who)}</strong> will become the owner of this Jury Forge instance.</p>
+<p>The App is installed on: ${input.installations.map((account) => `<code>${escapeHtml(account)}</code>`).join(', ')}.</p>
+<p>The owner is the only account that can sign in during the MVP. Ownership transfer is a
+separate admin action later.</p>
+<form method="post" action="/api/auth/github/claim">
+<input type="hidden" name="csrf" value="${escapeHtml(input.csrf)}">
+<p><button type="submit">Become the owner</button></p>
+</form>`,
+  );
+}
+
+/** `GET /` until the dashboard (WP 1-41): who is signed in, and sign-in or sign-out. */
+export function homePage(input: { login: string; csrf: string } | null): string {
+  if (input === null) {
+    return page(
+      'Jury Forge',
+      `<p>You are not signed in.</p>
+<p><a href="/api/auth/github">Sign in with GitHub</a></p>`,
+    );
+  }
+  return page(
+    'Jury Forge',
+    `<p>Signed in as <strong>@${escapeHtml(input.login)}</strong>.</p>
+<form method="post" action="/api/auth/logout">
+<input type="hidden" name="csrf" value="${escapeHtml(input.csrf)}">
+<p><button type="submit">Sign out</button></p>
+</form>`,
   );
 }

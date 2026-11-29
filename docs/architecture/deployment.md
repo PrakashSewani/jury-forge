@@ -62,8 +62,10 @@ The bootstrap surface is never exposed publicly.
 | ------- | --- | -------- |
 | GitHub App **webhook** | `POST {ORIGIN}/api/webhooks/github` | Yes — set by the manifest |
 | OAuth **callback** | `GET {ORIGIN}/api/auth/github/callback` | Yes — login and first-owner claim |
-| OAuth **start** | `GET {ORIGIN}/api/auth/github` | Internal route, linked by the UI |
-| Setup / claim entry | `GET {ORIGIN}/setup` | Yes — pre-auth, disabled after claim |
+| OAuth **start** | `GET {ORIGIN}/api/auth/github` | Sign-in after the claim, linked by `GET /`. The claim starts on the loopback listener instead (`POST /setup/api/claim`, WP 1-16b). |
+| Claim confirmation | `POST {ORIGIN}/api/auth/github/claim` | The claim's last step, after the callback (WP 1-16b) |
+| Session and sign-out | `GET {ORIGIN}/api/auth/session`, `POST {ORIGIN}/api/auth/logout` | WP 1-16b |
+| Setup / claim entry | `GET http://<loopback>/setup` on the setup listener | Pre-auth, loopback only. *As built (WP 1-16a/b):* the setup pages and API are on the setup listener, never on `{ORIGIN}`. `GET {ORIGIN}/` is the sign-in page. |
 | Manifest callback | `GET http://<loopback>/setup/github/manifest/callback` on the setup listener | Only for the manifest flow. *Owner decision 2026-11-29 (WP 1-16a):* not on the public origin. GitHub sends the browser back to the loopback `Host` it came from (an SSH tunnel's local port works), so the step waits for no certificate and puts no pre-auth route on the internet. Replaces `{ORIGIN}/api/setup/github/manifest/callback`. |
 | TLS authorization (`ask`) | `GET http://app:3000/api/internal/tls/allow?domain=…` | Internal only — on-demand certs |
 | Health / readiness | `/healthz`, `/readyz` | Internal or LB only |

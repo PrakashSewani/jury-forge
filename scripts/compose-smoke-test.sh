@@ -6,7 +6,7 @@
 #    `encryption_key_mismatch` (WP 1-15a).
 # 2. With PUBLIC_URL set and Caddy pointed at Pebble (Let's Encrypt's test ACME server; test-only,
 #    never shipped), the configured name gets a valid certificate, every other name is refused,
-#    another Host gets 421, and /readyz reports tls_issued.
+#    another Host gets 421, and /readyz reports tls_issued. `/` is the sign-in page (WP 1-16b).
 # It needs Docker Engine with Compose v2, curl, sudo, free ports 80, 443, 8080, and 15000, and the
 # image tagged `jury-forge:local` (`docker build -t jury-forge:local .`). It works on a copy of
 # deploy/ in a temporary directory and removes it, volumes included.
@@ -131,6 +131,10 @@ test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/setup)" = 2
 curl -s -H 'content-type: application/json' -d "{\"token\":\"$rotated\"}" \
   "$setup_url/github/manifest" | grep -q '"code":"setup_step_out_of_order"' ||
   fail 'the manifest step ran before the origin was set'
+# No App yet, so the claim is out of order too (WP 1-16b).
+curl -s -H 'content-type: application/json' -d "{\"token\":\"$rotated\"}" \
+  "$setup_url/claim" | grep -q '"code":"setup_step_out_of_order"' ||
+  fail 'the claim started before the App existed'
 
 echo '== worker stop'
 compose stop worker
@@ -224,8 +228,12 @@ if command -v openssl > /dev/null; then
   openssl s_client -connect 127.0.0.1:443 -servername "$origin_host" < /dev/null 2> /dev/null |
     openssl x509 -noout -subject -issuer -ext subjectAltName
 fi
-# Pinned: the origin's Host reaches the app, which serves nothing public yet (404).
-test "$(tls "$origin_host" -o /dev/null -w '%{http_code}')" = 404 || fail 'the origin Host is not served'
+# Pinned: the origin's Host reaches the app: `/` is the sign-in page (WP 1-16b), and the session
+# route says "not signed in" through Caddy.
+test "$(tls "$origin_host" -o /dev/null -w '%{http_code}')" = 200 || fail 'the origin Host is not served'
+code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
+  -o /dev/null -w '%{http_code}' "https://$origin_host/api/auth/session")
+test "$code" = 401 || fail "/api/auth/session is not 401 through Caddy ($code)"
 test "$(tls "$origin_host" -o /dev/null -w '%{http_code}' -H 'Host: evil.jury-forge.test')" = 421 ||
   fail 'another Host is not 421'
 for path in readyz healthz metrics "api/internal/tls/allow?domain=$origin_host"; do
