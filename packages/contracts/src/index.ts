@@ -19,8 +19,14 @@ export type {
   TenantJobPayload,
 } from './job-queue.ts';
 export {
+  type ManifestCallbackQuery,
+  ManifestCallbackQuerySchema,
   type ParseResult,
   parseSetupRequest,
+  type SetupAppRequest,
+  SetupAppRequestSchema,
+  type SetupManifestRequest,
+  SetupManifestRequestSchema,
   type SetupOriginRequest,
   SetupOriginRequestSchema,
   type SetupTokenRequest,

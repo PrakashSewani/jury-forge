@@ -23,7 +23,8 @@
     "@jury-forge/pipeline": "workspace:*",
     "@jury-forge/store": "workspace:*",
     "fastify": "5.12.8",
-    "pino": "10.4.0"
+    "pino": "10.4.0",
+    "undici": "8.13.1"
   },
   "devDependencies": {
     "@jury-forge/testkit": "workspace:*",

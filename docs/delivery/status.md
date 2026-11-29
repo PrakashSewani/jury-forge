@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-15b written; WP 1-16 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16a written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,18 +18,54 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-14 and 1-15a are merged (PRs #17–#20). WP 1-15b
-(the bootstrap token, the setup state machine, and the Stage 1.5 origin step) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-15b are merged (PRs #17–#21; 1-15b is merge
+`9f406e7`). WP 1-16 is three PRs (owner, 2026-11-29); 1-16a (the GitHub App) is written (below).
 
-**Branch:** `feat/setup-token` (WP 1-15b); it lands in `dev` through its pull request.
-`feat/master-key` is merged into `dev` (PR #20, merge `14a3ce3`).
+**Branch:** `feat/github-app` (WP 1-16a); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-16** (GitHub App and OAuth), after 1-15b merges. Its first items:
-- the manifest flow behind the token;
-- the claim, which disables the token and moves setup to `claimed`.
+**Next action:** **WP 1-16b**, after 1-16a merges:
+- GitHub OAuth start and callback on the public origin;
+- the claim intent;
+- the first-owner claim: user, owner, token disabled, state → `claimed`;
+- hashed sessions with `HttpOnly; Secure; SameSite=Lax` and CSRF;
+- installation selection.
 
-The smoke test's new setup-token phase runs only in the CI `image` job, so read it on the PR
-before merging.
+Its exit, "clean-VM setup reaches claimed", needs the owner's GitHub account for the real round
+trip.
+
+### Landed this session (2026-11-29, WP 1-16a GitHub App)
+
+- **Owner decisions (2026-11-29):**
+  - WP 1-16 is three PRs;
+  - the manifest callback is on the loopback setup listener (`deployment.md` §2 amended);
+  - a minimal client pinned to `api.github.com` until WP 1-18.
+- **Built:**
+  - **`domain`:** the pinned surface and the manifest.
+  - **`crypto`:** the App JWT.
+  - **`store`:** migration 0009 `setup_intents`, and the `github_app` setting plus three sealed
+    secrets.
+  - **`apps/server`:**
+    - the undici 8.13.1 client;
+    - `POST /setup/api/github/manifest`, `GET /setup/github/manifest/callback`, and
+      `POST /setup/api/github/app`;
+    - `GET /setup`;
+    - `github_app` in the setup state;
+    - the origin is locked once the App exists.
+- **Verified:**
+  - `pnpm check` green locally (Windows): 321 unit and 88 integration tests;
+  - the App step's integration tests: the manifest flow once, with the credentials opening under
+    the key and their context only, and a replay refused; surface mismatch stores nothing; GitHub
+    unreachable; manual entry checked against a JWT-verifying fake;
+  - the smoke test's new phase, syntax-checked here; it runs in the CI `image` job.
+  - **Not verified:** the round trip with github.com (needs the owner's account; the 1-16b exit).
+- **Found and fixed:** Fastify's request log recorded the callback URL with the one-time manifest
+  code and state. The setup listener now logs paths only.
+- **Docs:**
+  - first-run-setup Stage 2 (decisions and as-built);
+  - `deployment.md` §2 (manifest callback);
+  - `data-model.md` (`setup_intents`, `github_app`);
+  - technical-approach §13 (undici);
+  - the plan.
 
 ### Landed this session (2026-11-29, WP 1-15b bootstrap token and origin step)
 

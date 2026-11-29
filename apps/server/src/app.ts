@@ -8,6 +8,8 @@ import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@j
 import type { Logger } from 'pino';
 import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
+import { GithubAppStep } from './github-app-step.ts';
+import { createGithubTransport, type GithubTransport } from './github-client.ts';
 import { APP_PORT, type AppComponents, buildAppServer, buildSetupServer } from './http.ts';
 import { createLogger } from './logger.ts';
 import {
@@ -39,6 +41,8 @@ export interface StartAppOptions {
   tlsProbe?: TlsProbe;
   /** Defaults to the system resolver; tests pass a fake. */
   dns?: DnsLookup;
+  /** Defaults to the client pinned to api.github.com; tests pass a fake. */
+  github?: GithubTransport;
 }
 
 export async function startApp(options: StartAppOptions): Promise<RunningApp> {
@@ -79,19 +83,34 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     },
   });
   const setupLogger = logger.child({ listener: 'setup' });
+  const setupService = new SetupService({
+    store,
+    origin,
+    dns: options.dns ?? createDnsLookup(),
+    onReadinessError: (error) => setupLogger.warn({ err: error }, 'cannot read the origin state'),
+    onPause: (until) =>
+      setupLogger.error(
+        { code: 'setup_paused', paused_until: until.toISOString() },
+        'too many wrong setup tokens: setup is paused for 15 minutes',
+      ),
+  });
+  const appStep = new GithubAppStep({
+    store,
+    setup: setupService,
+    origin,
+    github: options.github ?? createGithubTransport(),
+    masterKey: env.masterKey,
+  });
   const setup = buildSetupServer({
     logger: setupLogger,
-    setup: new SetupService({
-      store,
-      origin,
-      dns: options.dns ?? createDnsLookup(),
-      onReadinessError: (error) => setupLogger.warn({ err: error }, 'cannot read the origin state'),
-      onPause: (until) =>
-        setupLogger.error(
-          { code: 'setup_paused', paused_until: until.toISOString() },
-          'too many wrong setup tokens: setup is paused for 15 minutes',
-        ),
-    }),
+    setup: {
+      status: () => setupService.status(),
+      activate: (body, context) => setupService.activate(body, context),
+      setOrigin: (body, context) => setupService.setOrigin(body, context),
+      startManifest: (body, context) => appStep.startManifest(body, context),
+      completeManifest: (query, context) => appStep.completeManifest(query, context),
+      enterApp: (body, context) => appStep.enterApp(body, context),
+    },
   });
   const stop = async () => {
     await Promise.allSettled([app.close(), setup.close()]);

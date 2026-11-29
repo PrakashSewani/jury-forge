@@ -609,6 +609,15 @@ as one "v1 stack" decision.
 | web-tree-sitter | 0.27.2 | MIT | Spike S-B; not in the image yet (T0+ is v1). |
 | tree-sitter grammar packages | typescript 0.23.2, javascript 0.25.0, python 0.25.0, go 0.25.0, java 0.23.5, c-sharp 0.24.0, rust 0.24.0, ruby 0.23.1, php 0.24.2 | MIT (each) | Spike S-B; only their `.wasm` files are to ship. |
 
+**WP 1-16a, verified live 2026-11-29 and pinned in `apps/server/package.json`:**
+
+| Package | Version | Licence | Note |
+| ------- | ------- | ------- | ---- |
+| undici | 8.13.1 | MIT | The setup client pinned to `api.github.com` (`EnvHttpProxyAgent` for `HTTPS_PROXY`). 8.14.0 (2026-11-27) is the latest; 8.13.1 is already in the lockfile through testcontainers, so the tree does not grow. No runtime dependencies. WP 1-18 builds the egress dispatcher on it. |
+
+`@octokit/app` is not added yet: the two setup calls need only the App JWT (`node:crypto`, RS256)
+and the pinned client. Octokit arrives with the forge adapter (WP 1-24).
+
 **Licence exception for graphile-worker (Q-051, owner decision 2026-11-28):** graphile-worker 0.18.0
 pulls in `argparse` 2.0.1 (Python-2.0) through `cosmiconfig` 8.3.6 → `js-yaml` 4.3.2, and only
 js-yaml's command-line tool uses it ([spike S-A](../analysis/spikes/2026-11-28-queue-serialization-debounce.md)).

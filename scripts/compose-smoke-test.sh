@@ -124,6 +124,14 @@ if compose logs --no-color | grep -qF "$rotated"; then fail 'the rotated token i
 test "$(token_post "$token")" = 401 || fail 'the old token works after rotation'
 test "$(token_post "$rotated")" = 200 || fail 'the rotated token was refused'
 
+echo '== GitHub App step (WP 1-16a)'
+test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/setup)" = 200 ||
+  fail 'the setup page does not answer'
+# No origin yet, so the manifest step is out of order (and GitHub is never called).
+curl -s -H 'content-type: application/json' -d "{\"token\":\"$rotated\"}" \
+  "$setup_url/github/manifest" | grep -q '"code":"setup_step_out_of_order"' ||
+  fail 'the manifest step ran before the origin was set'
+
 echo '== worker stop'
 compose stop worker
 test "$(docker inspect "${project}-worker-1" --format '{{.State.ExitCode}}')" = 0 ||

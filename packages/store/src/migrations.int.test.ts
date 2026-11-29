@@ -8,7 +8,7 @@ const runtime = await requireContainerRuntime();
 
 /**
  * The MVP tables of technical-approach §17, plus `worker_heartbeats` (ADR-0037) and
- * `bootstrap_tokens` (WP 1-15b).
+ * `bootstrap_tokens` (WP 1-15b) and `setup_intents` (WP 1-16a).
  */
 const MVP_TABLES = [
   'orgs',
@@ -42,6 +42,7 @@ const MVP_TABLES = [
   'artefacts',
   'worker_heartbeats',
   'bootstrap_tokens',
+  'setup_intents',
 ].sort();
 
 /**
@@ -65,6 +66,7 @@ const MIGRATIONS = [
   '0006_audit_append_only',
   '0007_key_probe',
   '0008_bootstrap_token',
+  '0009_setup_intents',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';
@@ -253,10 +255,17 @@ async function populateOrg(client: pg.Client, org: string): Promise<Record<strin
     actor_type: 'system',
     action: 'test.populate',
   });
-  await insert(client, 'bootstrap_tokens', {
+  const bootstrapToken = await insert(client, 'bootstrap_tokens', {
     org_id: org,
     token_hash: hash,
     expires_at: new Date(Date.now() + 86_400_000),
+  });
+  await insert(client, 'setup_intents', {
+    org_id: org,
+    purpose: 'github_manifest',
+    state_hash: hash,
+    bootstrap_token_id: bootstrapToken,
+    expires_at: new Date(Date.now() + 600_000),
   });
   const installation = await insert(client, 'installations', {
     org_id: org,

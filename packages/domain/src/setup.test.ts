@@ -41,6 +41,9 @@ describe('setup state machine', () => {
     expect(nextSetupStep('uninitialized', { originSet: false })).toBe('bootstrap_token');
     expect(nextSetupStep('bootstrapping', { originSet: false })).toBe('origin');
     expect(nextSetupStep('bootstrapping', { originSet: true })).toBe('github_app');
+    expect(nextSetupStep('bootstrapping', { originSet: true, appSet: false })).toBe('github_app');
+    expect(nextSetupStep('bootstrapping', { originSet: true, appSet: true })).toBe('owner_claim');
+    expect(nextSetupStep('bootstrapping', { originSet: false, appSet: true })).toBe('origin');
     expect(nextSetupStep('claimed', { originSet: true })).toBe('provider');
     expect(nextSetupStep('ready', { originSet: true })).toBeNull();
     expect(nextSetupStep('degraded', { originSet: true })).toBeNull();

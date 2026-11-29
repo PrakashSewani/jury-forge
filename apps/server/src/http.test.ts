@@ -305,6 +305,19 @@ describe('app server: Host pinning (ADR-0021)', () => {
   });
 });
 
+const HANDOFF = {
+  post_url: 'https://github.com/settings/apps/new?state=s"><script>',
+  manifest: {
+    name: 'Jury Forge <b>x</b>',
+    hook_attributes: { url: 'https://jury.example.com/api/webhooks/github', active: true },
+  },
+  expires_at: '2026-11-29T10:00:00.000Z',
+};
+const CREATED = {
+  app: { slug: 'jury-forge-x', html_url: 'https://github.com/apps/jury-forge-x' },
+  install_url: 'https://github.com/apps/jury-forge-x/installations/new',
+};
+
 describe('setup server', () => {
   type Call = { route: string; body: unknown; ip: string };
   function fakeSetup(failure?: Error): SetupPort & { calls: Call[] } {
@@ -320,6 +333,10 @@ describe('setup server', () => {
       activate: (body, context) =>
         answer('token', body, context.ip, { state: 'bootstrapping', next_step: 'origin' } as never),
       setOrigin: (body, context) => answer('origin', body, context.ip, { changed: true } as never),
+      startManifest: (body, context) =>
+        answer('manifest', { body, setupHost: context.setupHost }, context.ip, HANDOFF as never),
+      completeManifest: (query, context) => answer('callback', query, context.ip, CREATED as never),
+      enterApp: (body, context) => answer('app', body, context.ip, CREATED as never),
     };
   }
 
@@ -435,6 +452,102 @@ describe('setup server', () => {
       paused_until: '2026-11-29T00:15:00Z',
     });
     await app.close();
+  });
+
+  it('serves the setup page with a strict CSP and no external resources', async () => {
+    const app = buildSetupServer({ logger, setup: fakeSetup() });
+    const response = await app.inject({ method: 'GET', url: '/setup' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.headers['content-security-policy']).toBe(
+      "default-src 'none'; form-action 'self' https://github.com; base-uri 'none'; frame-ancestors 'none'",
+    );
+    expect(response.headers['referrer-policy']).toBe('no-referrer');
+    expect(response.body).toContain('action="/setup/api/github/manifest"');
+    expect(response.body).not.toMatch(/<script|src=/);
+    await app.close();
+  });
+
+  it('answers the manifest step with JSON, or with an escaped hand-off form for a browser', async () => {
+    const setup = fakeSetup();
+    const app = buildSetupServer({ logger, setup });
+    const json = await app.inject({
+      method: 'POST',
+      url: '/setup/api/github/manifest',
+      headers: { host: 'LocalHost:9090' },
+      payload: { token: 't' },
+    });
+    expect(json.json()).toEqual(HANDOFF);
+    expect(setup.calls[0]?.body).toEqual({ body: { token: 't' }, setupHost: 'localhost:9090' });
+
+    const html = await app.inject({
+      method: 'POST',
+      url: '/setup/api/github/manifest',
+      headers: {
+        accept: 'text/html,application/xhtml+xml',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      payload: 'token=t',
+    });
+    expect(html.headers['content-type']).toContain('text/html');
+    expect(html.body).toContain(
+      'action="https://github.com/settings/apps/new?state=s&quot;&gt;&lt;script&gt;"',
+    );
+    expect(html.body).toContain(
+      'name="manifest" value="{&quot;name&quot;:&quot;Jury Forge &lt;b&gt;',
+    );
+    expect(html.body).not.toContain('<script>');
+    expect(html.body).not.toContain('<b>x</b>');
+    await app.close();
+  });
+
+  it('logs request paths without the query, so the callback code never reaches the log', async () => {
+    const lines: string[] = [];
+    const sink = pino({ level: 'info' }, {
+      write: (line: string) => lines.push(line),
+    } as unknown as pino.DestinationStream);
+    const app = buildSetupServer({ logger: sink, setup: fakeSetup() });
+    await app.inject({
+      method: 'GET',
+      url: '/setup/github/manifest/callback?code=SECRETCODE&state=S',
+    });
+    const log = lines.join('');
+    expect(log).toContain('"path":"/setup/github/manifest/callback"');
+    expect(log).not.toContain('SECRETCODE');
+    await app.close();
+  });
+
+  it('answers the callback and manual entry, and renders a problem as HTML for a browser', async () => {
+    const setup = fakeSetup();
+    const app = buildSetupServer({ logger, setup });
+    const callback = await app.inject({
+      method: 'GET',
+      url: '/setup/github/manifest/callback?code=c&state=s',
+      headers: { accept: 'text/html' },
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.body).toContain(
+      'href="https://github.com/apps/jury-forge-x/installations/new"',
+    );
+    expect(setup.calls[0]).toMatchObject({ route: 'callback', body: { code: 'c', state: 's' } });
+    const manual = await app.inject({ method: 'POST', url: '/setup/api/github/app', payload: {} });
+    expect(manual.json()).toEqual(CREATED);
+
+    const failing = buildSetupServer({
+      logger,
+      setup: fakeSetup(new SetupProblem(400, 'setup_intent_invalid', 'Start <again>.')),
+    });
+    const problem = await failing.inject({
+      method: 'GET',
+      url: '/setup/github/manifest/callback?code=c&state=s',
+      headers: { accept: 'text/html' },
+    });
+    expect(problem.statusCode).toBe(400);
+    expect(problem.headers['content-type']).toContain('text/html');
+    expect(problem.body).toContain('Start &lt;again&gt;.');
+    expect(problem.body).toContain('<code>setup_intent_invalid</code>');
+    await app.close();
+    await failing.close();
   });
 
   it('hides an unexpected error, and maps malformed or oversized bodies to 4xx', async () => {

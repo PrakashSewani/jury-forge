@@ -26,6 +26,45 @@ export const SetupOriginRequestSchema = z.object({
 });
 export type SetupOriginRequest = z.infer<typeof SetupOriginRequestSchema>;
 
+/** Stage 2, manifest flow: optionally an organization to own the App (else the user). */
+export const SetupManifestRequestSchema = z.object({
+  token,
+  owner: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().max(39, { error: 'is too long for a GitHub login' }).optional(),
+  ),
+});
+export type SetupManifestRequest = z.infer<typeof SetupManifestRequestSchema>;
+
+/** Stage 2, manual entry (GHES, no manifest): the App's id and credentials. */
+export const SetupAppRequestSchema = z.object({
+  token,
+  app_id: z.coerce
+    .number({ error: 'must be the App id, a number' })
+    .int({ error: 'must be the App id, a number' })
+    .positive({ error: 'must be the App id, a number' }),
+  client_id: z.string().trim().min(1, { error: 'is required' }).max(64, { error: 'is too long' }),
+  client_secret: z
+    .string()
+    .trim()
+    .min(1, { error: 'is required' })
+    .max(256, { error: 'is too long' }),
+  webhook_secret: z
+    .string()
+    .min(16, { error: 'must be at least 16 characters' })
+    .max(256, { error: 'is too long' }),
+  // A 4096-bit PEM is about 3.3 KB; the setup listener takes bodies up to 8 KiB.
+  private_key: z.string().min(1, { error: 'is required' }).max(6144, { error: 'is too long' }),
+});
+export type SetupAppRequest = z.infer<typeof SetupAppRequestSchema>;
+
+/** The manifest callback's query: what GitHub sends back. */
+export const ManifestCallbackQuerySchema = z.object({
+  code: z.string().min(1).max(128),
+  state: z.string().min(1).max(128),
+});
+export type ManifestCallbackQuery = z.infer<typeof ManifestCallbackQuerySchema>;
+
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; problems: string[] };
 
 export function parseSetupRequest<T>(schema: z.ZodType<T>, body: unknown): ParseResult<T> {

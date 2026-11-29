@@ -64,7 +64,7 @@ The bootstrap surface is never exposed publicly.
 | OAuth **callback** | `GET {ORIGIN}/api/auth/github/callback` | Yes — login and first-owner claim |
 | OAuth **start** | `GET {ORIGIN}/api/auth/github` | Internal route, linked by the UI |
 | Setup / claim entry | `GET {ORIGIN}/setup` | Yes — pre-auth, disabled after claim |
-| Manifest callback | `GET {ORIGIN}/api/setup/github/manifest/callback` | Yes — only when using the manifest flow |
+| Manifest callback | `GET http://<loopback>/setup/github/manifest/callback` on the setup listener | Only for the manifest flow. *Owner decision 2026-11-29 (WP 1-16a):* not on the public origin. GitHub sends the browser back to the loopback `Host` it came from (an SSH tunnel's local port works), so the step waits for no certificate and puts no pre-auth route on the internet. Replaces `{ORIGIN}/api/setup/github/manifest/callback`. |
 | TLS authorization (`ask`) | `GET http://app:3000/api/internal/tls/allow?domain=…` | Internal only — on-demand certs |
 | Health / readiness | `/healthz`, `/readyz` | Internal or LB only |
 | Metrics | `/metrics` on `METRICS_BIND` (internal network) | Optional |

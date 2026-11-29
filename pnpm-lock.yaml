@@ -215,6 +215,9 @@ importers:
       pino:
         specifier: 10.4.0
         version: 10.4.0
+      undici:
+        specifier: 8.13.1
+        version: 8.13.1
     devDependencies:
       '@jury-forge/testkit':
         specifier: workspace:*

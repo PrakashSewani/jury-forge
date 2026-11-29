@@ -1,8 +1,10 @@
 // The `app` role's HTTP servers (technical-approach §3.5):
 // - the main server (port 3000 on the internal network, behind Caddy);
 // - the setup server (`SETUP_BIND`, loopback by default): `/healthz` and the pre-claim setup API
-//   under `/setup/api/` (WP 1-15b): `GET state`, `POST token`, and `POST origin` (Stage 1.5). The
-//   GitHub App and the claim arrive with WP 1-16.
+//   under `/setup/api/` (WP 1-15b): `GET state`, `POST token`, and `POST origin` (Stage 1.5); the
+//   GitHub App step (WP 1-16a): `POST github/manifest`, its callback
+//   `GET /setup/github/manifest/callback`, and `POST github/app` (manual entry); and a minimal
+//   `GET /setup` page for the browser round trip. The claim arrives with WP 1-16b.
 //
 // The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
 // so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
@@ -30,7 +32,15 @@ import Fastify, {
   type FastifyReply,
   type FastifyRequest,
 } from 'fastify';
+import type { GithubAppStep } from './github-app-step.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
+import {
+  appCreatedPage,
+  manifestHandoffPage,
+  PAGE_HEADERS,
+  problemPage,
+  setupHomePage,
+} from './setup-pages.ts';
 import { SetupProblem, type SetupService } from './setup-service.ts';
 
 export const APP_PORT = 3000;
@@ -158,7 +168,8 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
   return app;
 }
 
-export type SetupPort = Pick<SetupService, 'status' | 'activate' | 'setOrigin'>;
+export type SetupPort = Pick<SetupService, 'status' | 'activate' | 'setOrigin'> &
+  Pick<GithubAppStep, 'startManifest' | 'completeManifest' | 'enterApp'>;
 
 export const SETUP_BODY_LIMIT = 8 * 1024;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -167,8 +178,30 @@ export function buildSetupServer(options: {
   logger: FastifyBaseLogger;
   setup: SetupPort;
 }): FastifyInstance {
-  const app = Fastify({ loggerInstance: options.logger, bodyLimit: SETUP_BODY_LIMIT });
+  // Fastify's request log records the whole URL, and the manifest callback's query carries the
+  // one-time `code` and `state` (found by the WP 1-16a integration test). The setup listener logs
+  // the path only.
+  const app = Fastify({
+    loggerInstance: options.logger,
+    bodyLimit: SETUP_BODY_LIMIT,
+    disableRequestLogging: true,
+  });
   const { setup } = options;
+  app.addHook('onResponse', async (request, reply) => {
+    request.log.info(
+      {
+        // Not `req`/`res`: Fastify's serializers would rebuild those from the full URL.
+        http: {
+          method: request.method,
+          path: request.url.split('?')[0],
+          remoteAddress: request.socket.remoteAddress,
+          statusCode: reply.statusCode,
+        },
+        responseTime: reply.elapsedTime,
+      },
+      'request completed',
+    );
+  });
 
   app.addContentTypeParser(
     'application/x-www-form-urlencoded',
@@ -202,6 +235,40 @@ export function buildSetupServer(options: {
 
   addHealthz(app, false);
 
+  // The pages for the steps that need a browser (setup-pages.ts). Forms post with
+  // `Accept: text/html`, so the manifest step answers with the hand-off page.
+  app.get('/setup', async (_request, reply) =>
+    reply.headers(PAGE_HEADERS).type('text/html; charset=utf-8').send(setupHomePage()),
+  );
+  app.post('/setup/api/github/manifest', async (request, reply) => {
+    const handoff = await setup.startManifest(request.body, {
+      ...context(request),
+      // Checked by the onRequest hook: a loopback name, so the redirect stays on this machine.
+      setupHost: (request.headers.host as string).trim().toLowerCase(),
+    });
+    if (wantsHtml(request)) {
+      return reply
+        .headers(PAGE_HEADERS)
+        .type('text/html; charset=utf-8')
+        .send(manifestHandoffPage(handoff));
+    }
+    return reply.header('cache-control', 'no-store').send(handoff);
+  });
+  app.get('/setup/github/manifest/callback', async (request, reply) => {
+    const created = await setup.completeManifest(request.query, context(request));
+    if (wantsHtml(request)) {
+      return reply
+        .headers(PAGE_HEADERS)
+        .type('text/html; charset=utf-8')
+        .send(appCreatedPage(created));
+    }
+    return reply.header('cache-control', 'no-store').send(created);
+  });
+  app.post('/setup/api/github/app', async (request, reply) =>
+    reply
+      .header('cache-control', 'no-store')
+      .send(await setup.enterApp(request.body, context(request))),
+  );
   app.get('/setup/api/state', async (_request, reply) =>
     reply.header('cache-control', 'no-store').send(await setup.status()),
   );
@@ -243,8 +310,19 @@ function context(request: FastifyRequest): { ip: string; requestId: string } {
   return { ip: request.socket.remoteAddress ?? 'unknown', requestId: request.id };
 }
 
+function wantsHtml(request: FastifyRequest): boolean {
+  return (request.headers.accept ?? '').includes('text/html');
+}
+
 function sendProblem(reply: FastifyReply, problem: SetupProblem): FastifyReply {
   if (problem.retryAfter !== null) reply.header('retry-after', String(problem.retryAfter));
+  if (wantsHtml(reply.request)) {
+    return reply
+      .code(problem.status)
+      .headers(PAGE_HEADERS)
+      .type('text/html; charset=utf-8')
+      .send(problemPage(problem.status, problem.code, problem.message));
+  }
   return reply
     .code(problem.status)
     .header('cache-control', 'no-store')
