@@ -55,6 +55,7 @@ export const TENANT_TABLES = [
   'session_messages',
   'session_threads',
   'session_turns',
+  'setup_intents',
   'turn_steps',
   'usage_rollups',
   'webhook_deliveries',

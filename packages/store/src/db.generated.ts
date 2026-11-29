@@ -369,6 +369,17 @@ export interface SessionTurns {
   trigger: string;
 }
 
+export interface SetupIntents {
+  bootstrap_token_id: string;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  org_id: string;
+  purpose: string;
+  state_hash: Buffer;
+  used_at: Timestamp | null;
+}
+
 export interface TurnSteps {
   created_at: Generated<Timestamp>;
   input_hash: string;
@@ -457,6 +468,7 @@ export interface DB {
   session_messages: SessionMessages;
   session_threads: SessionThreads;
   session_turns: SessionTurns;
+  setup_intents: SetupIntents;
   turn_steps: TurnSteps;
   usage_rollups: UsageRollups;
   user_sessions: UserSessions;

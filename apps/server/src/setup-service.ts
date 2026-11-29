@@ -8,7 +8,10 @@
 // - The origin step: parse (DEP-08) → pre-save DNS check (`dns_unresolved`, `dns_private`) → write
 //   with a compare-and-set and audit → invalidate the origin cache → report the post-save state.
 //   With `PUBLIC_URL` set the URL is read-only and only the TLS mode is chosen; the DNS check is
-//   then `doctor`'s (WP 1-17). Re-sending what is stored writes nothing (invariant 2).
+//   then `doctor`'s (WP 1-17). Re-sending what is stored writes nothing (invariant 2). Once the
+//   GitHub App exists, its manifest records the origin, so setup refuses to move it
+//   (`setup_step_out_of_order`); moving it is the owner's action with `PATCH /app` (WP 1-16c).
+// - The GitHub App step (Stage 2) is in github-app-step.ts and uses `authorize()`.
 
 import {
   type ParseResult,
@@ -29,6 +32,7 @@ import {
 } from '@jury-forge/domain';
 import {
   OriginConflictError,
+  readGithubApp,
   readOriginSetting,
   readSetupState,
   readTokenStatus,
@@ -84,6 +88,7 @@ export interface SetupStatus {
     expires_at: string | null;
     paused_until: string | null;
   };
+  github_app: { app_id: number; slug: string; html_url: string; install_url: string } | null;
 }
 
 export interface OriginStepResult {
@@ -132,14 +137,15 @@ export class SetupService {
   }
 
   async status(): Promise<SetupStatus> {
-    const [state, origin, token] = await Promise.all([
+    const [state, origin, token, app] = await Promise.all([
       readSetupState(this.#store),
       this.#origin.current(),
       readTokenStatus(this.#store),
+      readGithubApp(this.#store),
     ]);
     return {
       state,
-      next_step: nextSetupStep(state, { originSet: origin.origin !== null }),
+      next_step: nextSetupStep(state, { originSet: origin.origin !== null, appSet: app !== null }),
       origin: { url: origin.origin?.url ?? null, frozen: origin.frozen, tls_mode: origin.tlsMode },
       origin_readiness: await this.#readiness(),
       token: {
@@ -147,7 +153,22 @@ export class SetupService {
         expires_at: token.expiresAt?.toISOString() ?? null,
         paused_until: token.pausedUntil?.toISOString() ?? null,
       },
+      github_app:
+        app === null
+          ? null
+          : {
+              app_id: app.appId,
+              slug: app.slug,
+              html_url: app.htmlUrl,
+              install_url: `${app.htmlUrl}/installations/new`,
+            },
     };
+  }
+
+  /** The next step, for a response after a step. */
+  async nextStep(state: SetupState): Promise<SetupStep | null> {
+    const [origin, app] = await Promise.all([this.#origin.current(), readGithubApp(this.#store)]);
+    return nextSetupStep(state, { originSet: origin.origin !== null, appSet: app !== null });
   }
 
   /** `POST /setup/api/token`: checks the token; the first success activates it. */
@@ -156,15 +177,14 @@ export class SetupService {
     context: SetupRequestContext,
   ): Promise<{ state: SetupState; next_step: SetupStep | null }> {
     const request = parsed(parseSetupRequest(SetupTokenRequestSchema, body));
-    const state = await this.#authorize(request.token, context);
-    const origin = await this.#origin.current();
-    return { state, next_step: nextSetupStep(state, { originSet: origin.origin !== null }) };
+    const { state } = await this.authorize(request.token, context);
+    return { state, next_step: await this.nextStep(state) };
   }
 
   /** `POST /setup/api/origin`: Stage 1.5. */
   async setOrigin(body: unknown, context: SetupRequestContext): Promise<OriginStepResult> {
     const request = parsed(parseSetupRequest(SetupOriginRequestSchema, body));
-    const state = await this.#authorize(request.token, context);
+    const { state } = await this.authorize(request.token, context);
     const tokenActor = { type: 'bootstrap_token' };
 
     this.#origin.invalidate();
@@ -220,6 +240,16 @@ export class SetupService {
     const tlsMode: TlsMode = request.tls_front ? 'front' : 'caddy';
     const storedUrl = current.frozen ? null : url;
     const stored = await readOriginSetting(this.#store);
+    if (stored !== null && stored.url !== null && stored.url !== storedUrl) {
+      if ((await readGithubApp(this.#store)) !== null) {
+        throw new SetupProblem(
+          409,
+          'setup_step_out_of_order',
+          'The GitHub App records this origin. Changing it is an owner action after the claim.',
+          { origin: stored.url },
+        );
+      }
+    }
     const unchanged = stored !== null && stored.url === storedUrl && stored.tlsMode === tlsMode;
     if (!unchanged) {
       try {
@@ -249,7 +279,7 @@ export class SetupService {
       frozen: current.frozen,
       changed: !unchanged,
       origin_readiness: await this.#readiness(),
-      next_step: nextSetupStep(state, { originSet: true }),
+      next_step: await this.nextStep(state),
     };
   }
 
@@ -262,14 +292,21 @@ export class SetupService {
     }
   }
 
-  async #authorize(token: string, context: SetupRequestContext): Promise<SetupState> {
+  /**
+   * Checks the bootstrap token behind every pre-claim POST: the limits, then the store's check.
+   * Throws a SetupProblem on any refusal.
+   */
+  async authorize(
+    token: string,
+    context: SetupRequestContext,
+  ): Promise<{ state: SetupState; tokenId: string }> {
     this.#limit(context.ip);
     const result = await verifyBootstrapToken(this.#store, {
       hash: hashBootstrapToken(token),
       ip: context.ip,
       requestId: context.requestId,
     });
-    if (result.ok) return result.state;
+    if (result.ok) return { state: result.state, tokenId: result.tokenId };
     switch (result.code) {
       case 'token_invalid':
         if (result.pausedUntil !== null) {
@@ -347,7 +384,7 @@ export class SetupService {
   }
 }
 
-function parsed<T>(result: ParseResult<T>): T {
+export function parsed<T>(result: ParseResult<T>): T {
   if (result.ok) return result.value;
   throw new SetupProblem(400, 'invalid_body', result.problems.join('; '), {
     problems: result.problems,

@@ -82,7 +82,8 @@ export async function transitionSetupState(store: Store, transition: Transition)
   });
 }
 
-async function stateIn(scope: TenantScope, forUpdate: boolean): Promise<SetupState> {
+/** @internal The setup state inside a scope (no row: `uninitialized`). */
+export async function stateIn(scope: TenantScope, forUpdate: boolean): Promise<SetupState> {
   return (await stateRow(scope, forUpdate)).state;
 }
 
@@ -138,8 +139,10 @@ async function transitionIn(scope: TenantScope, transition: Transition): Promise
   });
 }
 
-/** Locks the instance org row for the rest of the transaction and returns its owner. */
-async function lockInstance(tx: Store): Promise<{ orgId: string; ownerUserId: string | null }> {
+/** @internal Locks the instance org row for the rest of the transaction and returns its owner. */
+export async function lockInstance(
+  tx: Store,
+): Promise<{ orgId: string; ownerUserId: string | null }> {
   const orgId = await instanceOrgId(tx);
   const row = await tx.instance
     .selectFrom('orgs')
@@ -155,7 +158,7 @@ async function lockInstance(tx: Store): Promise<{ orgId: string; ownerUserId: st
  * transaction that waited for the instance lock would then see rows committed while it waited as
  * being from the future (found by the concurrent-guess test).
  */
-async function databaseNow(tx: Store): Promise<Date> {
+export async function databaseNow(tx: Store): Promise<Date> {
   const result = await sql<{ now: Date }>`select clock_timestamp() as now`.execute(executorOf(tx));
   return (result.rows[0] as { now: Date }).now;
 }

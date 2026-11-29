@@ -37,14 +37,19 @@ export function acceptsBootstrapToken(state: SetupState): boolean {
 }
 
 /** What setup asks for next, computed by the server (invariant 3). Null once setup is done. */
-export type SetupStep = 'bootstrap_token' | 'origin' | 'github_app' | 'provider';
+export type SetupStep = 'bootstrap_token' | 'origin' | 'github_app' | 'owner_claim' | 'provider';
 
-export function nextSetupStep(state: SetupState, facts: { originSet: boolean }): SetupStep | null {
+/** The order is origin → GitHub App → owner claim (the App supplies the claim's OAuth client). */
+export function nextSetupStep(
+  state: SetupState,
+  facts: { originSet: boolean; appSet?: boolean },
+): SetupStep | null {
   switch (state) {
     case 'uninitialized':
       return 'bootstrap_token';
     case 'bootstrapping':
-      return facts.originSet ? 'github_app' : 'origin';
+      if (!facts.originSet) return 'origin';
+      return facts.appSet === true ? 'owner_claim' : 'github_app';
     case 'claimed':
       return 'provider';
     default:
