@@ -65,6 +65,7 @@ The bootstrap surface is never exposed publicly.
 | OAuth **start** | `GET {ORIGIN}/api/auth/github` | Sign-in after the claim, linked by `GET /`. The claim starts on the loopback listener instead (`POST /setup/api/claim`, WP 1-16b). |
 | Claim confirmation | `POST {ORIGIN}/api/auth/github/claim` | The claim's last step, after the callback (WP 1-16b) |
 | Session and sign-out | `GET {ORIGIN}/api/auth/session`, `POST {ORIGIN}/api/auth/logout` | WP 1-16b |
+| Owner's GitHub steps | `GET {ORIGIN}/api/setup/installations`, `POST {ORIGIN}/api/setup/installation`, `GET`/`POST {ORIGIN}/api/setup/webhook-test` | After the claim, owner session only (WP 1-16c) |
 | Setup / claim entry | `GET http://<loopback>/setup` on the setup listener | Pre-auth, loopback only. *As built (WP 1-16a/b):* the setup pages and API are on the setup listener, never on `{ORIGIN}`. `GET {ORIGIN}/` is the sign-in page. |
 | Manifest callback | `GET http://<loopback>/setup/github/manifest/callback` on the setup listener | Only for the manifest flow. *Owner decision 2026-11-29 (WP 1-16a):* not on the public origin. GitHub sends the browser back to the loopback `Host` it came from (an SSH tunnel's local port works), so the step waits for no certificate and puts no pre-auth route on the internet. Replaces `{ORIGIN}/api/setup/github/manifest/callback`. |
 | TLS authorization (`ask`) | `GET http://app:3000/api/internal/tls/allow?domain=…` | Internal only — on-demand certs |
@@ -78,7 +79,7 @@ The bootstrap surface is never exposed publicly.
 | **Unset (cold start)** | Only the loopback bootstrap listener and `/healthz` answer; `:443` has no certificate yet |
 | **Set during setup** | Validate DNS/TLS → write `instance.public_url` with audit `origin.set` → Caddy issues on-demand → all other hosts `421` |
 | **Frozen by `PUBLIC_URL` env** | UI shows the origin read-only; changing it requires changing env + restart; `doctor` explains |
-| **Changed by an owner** | Re-auth, validate new origin, audit `origin.changed`, `PATCH /app` to move hook/callback/redirect URLs, sessions re-login, banner until webhook self-test passes |
+| **Changed by an owner** | Re-auth, validate new origin, audit `origin.changed`, `PATCH /app` to move hook/callback/redirect URLs, sessions re-login, banner until webhook self-test passes. *ADR-0039 (2026-11-29):* there is no `PATCH /app`; the webhook URL moves with `PATCH /app/hook/config`, and the owner pastes the callback URL on GitHub (WP 1-16d) |
 | **Wrong/typo origin** | Webhook self-test fails; setup stays incomplete and shows the exact URLs to compare; no `ready` |
 
 The origin change is capped (3 per hour) and audited. Certificates are issued only for the single
@@ -336,8 +337,9 @@ it on fresh amd64 and arm64 runner VMs. Where they differ from the illustrative 
 - **Stop:** `worker` has a 15 s stop grace period, above graphile-worker's 5 s abort timeout (spike
   S-A R4). On `SIGTERM` it stops in about a second when idle, exits 0, and removes its heartbeat.
 - **Not yet in the file:**
-  - `TRUSTED_PROXIES` (the first limit keyed on a client address behind Caddy) and the `front`
-    variant (WP 1-16). `PUBLIC_URL` arrived with WP 1-14 and the master key with WP 1-15a;
+  - *WP 1-16c:* `TRUSTED_PROXIES` is now `172.28.0.0/24` on `app`, and the `front` variant is
+    `compose.front.yaml` with `Caddyfile.front` (§4 C1). `PUBLIC_URL` arrived with WP 1-14 and the
+    master key with WP 1-15a;
   - digest-pinned Jury Forge images: until the release pipeline (WP 4-05), `build` makes
     `jury-forge:local` from the checkout.
 - **Caddy:** the Caddyfile is the minimum for WP 1-13. Health, metrics, and `/api/internal/*`
@@ -557,6 +559,22 @@ By default Caddy trusts no proxy and reads only `X-Forwarded-For`; `CF-Connectin
 visitor IP that Cloudflare saw. `app` keeps `TRUSTED_PROXIES` at the internal subnet, so only Caddy may
 set forwarded headers for it. The M1.2 test confirms which IP reaches `app` as the rate-limit key and
 that a forged `X-Forwarded-For` sent from the internet is not trusted.
+
+*As built (WP 1-16c):* [`deploy/compose.front.yaml`](../../deploy/compose.front.yaml) and
+[`deploy/Caddyfile.front`](../../deploy/Caddyfile.front) are the variant, without the tunnel agent:
+that is the operator's service, so the bundle ships no Cloudflare configuration. Differences from
+the sketch above:
+- Caddy serves `:80` for any name (the origin is runtime-configured; `app` pins `Host`), with
+  `auto_https off`. Its healthcheck probes port 80.
+- Caddy trusts `FRONT_TRUSTED_PROXIES` (default `172.28.1.0/24`, the pinned `edge` subnet) with
+  `trusted_proxies_strict`, so it takes the right-most untrusted `X-Forwarded-For` address. It reads
+  `X-Forwarded-For`, not `CF-Connecting-IP`, so the file fits any tunnel or load balancer; an
+  operator on Cloudflare may add `client_ip_headers CF-Connecting-IP`.
+- Caddy sends `app` exactly that address (`header_up X-Forwarded-For {client_ip}`), so `app` keeps
+  `TRUSTED_PROXIES` at the internal subnet in both variants.
+- The smoke test's third phase checks it: no published port, plain HTTP from the `edge` network,
+  `tls_front_unverified` after the confirmation, and a forged first `X-Forwarded-For` entry
+  ignored (the visitor address reaches `app`). The real tunnel is still the M1.2 test.
 
 **Tunnel settings (Cloudflare dashboard):**
 

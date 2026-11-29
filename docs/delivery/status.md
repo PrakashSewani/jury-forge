@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16b written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16c written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,21 +18,54 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-16a are merged (PRs #17–#22; 1-16a is merge
-`f529b7c`). WP 1-16b (the owner claim, sign-in, and sessions) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-16b are merged (PRs #17–#23; 1-16b is merge
+`5bd02c2`). WP 1-16c (the installation, the webhook self-test, the `front` proof, and
+`TRUSTED_PROXIES`) is written (below).
 
-**Branch:** `feat/owner-claim` (WP 1-16b); it lands in `dev` through its pull request.
+**Branch:** `feat/github-self-test` (WP 1-16c); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-16c**, after 1-16b merges:
-- installation selection (never `installations[0]`) and the webhook self-test;
-- the ADR-0036 `front` proof;
-- the origin change with `PATCH /app`, re-auth, and the 3-per-hour cap;
-- the `front` deployment files;
-- `TRUSTED_PROXIES`.
+**Next action:** **WP 1-16d**, after 1-16c merges: the origin move after the App exists
+(ADR-0039): owner re-auth, validation, `PATCH /app/hook/config`, the callback paste step, sessions
+ended, the 3-per-hour cap, and the self-test and `front` proof on the new origin.
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
-needs your GitHub account and a public DNS name. Everything up to the claim is built and tested
-against a fake GitHub.
+needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
+variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-11-29, WP 1-16c installation, webhook self-test, front proof)
+
+- **Owner decisions (2026-11-29):**
+  - 1-16c is two PRs: this one, and 1-16d for the origin move;
+  - **ADR-0039 (accepted):** GitHub has no `PATCH /app`, so the move updates the webhook URL with
+    `PATCH /app/hook/config`, and the owner pastes the callback URL on GitHub, confirmed by the
+    first sign-in. It amends ADR-0021 and first-run-setup Stage 1.5 step 6, criterion 18, and
+    SU-07;
+  - a minimal webhook receiver until WP 1-23; the self-test is a redelivery.
+
+  Recorded in first-run-setup Stage 2.
+- **Built:**
+  - `TRUSTED_PROXIES` on the main server, the per-client sign-in limit, and the client in the audit;
+  - installation selection on GitHub's list, read back before it is stored;
+  - `POST /api/webhooks/github` (signature over the raw body), the redelivery self-test, and the
+    ADR-0036 proof with `tls_front` in `/readyz`;
+  - `deploy/compose.front.yaml` and `deploy/Caddyfile.front`, and `TRUSTED_PROXIES` in
+    `compose.yaml`.
+- **Verified:**
+  - `pnpm check` green locally (Windows): 360 unit and 99 integration tests, all run;
+  - the flow through the `app` role with a fake GitHub (see the plan's progress entry), and the
+    store's concurrent first deliveries;
+  - the webhook signature against GitHub's documented test vector;
+  - `Caddyfile.front` adapted by Caddy 2.11.9, and the merged `front` Compose config rendered (no
+    Caddy ports);
+  - the smoke test's new checks, syntax-checked here; they run in the CI `image` job.
+  - **Not verified:** a real delivery from github.com, and the real tunnel.
+- **Found and fixed:** a non-JSON webhook body failed the signature check instead of getting 415.
+- **Docs:**
+  - ADR-0039 and the ADR index; the ADR-0021 status pointer;
+  - first-run-setup Stages 1.5, 2, and 3, the recovery table, criterion 18, and SU-07;
+  - `security.md` §5, `deployment.md` §2, §3, and §4 C1, `operations.md` §3 and the recovery
+    table, `data-model.md`, and `deploy/README.md`;
+  - the plan.
 
 ### Landed this session (2026-11-29, WP 1-16b owner claim and sessions)
 

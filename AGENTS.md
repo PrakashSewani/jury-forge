@@ -18,9 +18,9 @@ choose a runtime that serves the product rather than one that constrains it.
 
 **Phase 0 (G0) and Phase 1a (technology and approach) are done (2026-11-16). Phase 1b — walking
 skeleton — is in progress: the owner said go on 2026-11-27. M1.0 (repository and CI) has its exit
-evidence, spikes S-A and S-C included (2026-11-28); M1.1 is in progress. The six MVP-gate specs were
-approved on 2026-11-28. The current milestone and next action are in
-[`docs/delivery/status.md`](docs/delivery/status.md).**
+evidence, spikes S-A and S-C included (2026-11-28); M1.1 is complete (2026-11-28), and M1.2 is in
+progress. The six MVP-gate specs were approved on 2026-11-28. The current milestone and next action
+are in [`docs/delivery/status.md`](docs/delivery/status.md).**
 
 The stack is accepted (ADR-0026, `docs/architecture/technical-approach.md`). Implementation
 follows [`docs/delivery/implementation-plan.md`](docs/delivery/implementation-plan.md), one
