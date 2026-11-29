@@ -5,7 +5,9 @@
 //   GitHub App step (WP 1-16a): `POST github/manifest`, its callback
 //   `GET /setup/github/manifest/callback`, and `POST github/app` (manual entry); and a minimal
 //   `GET /setup` page for the browser round trip; and `POST claim`, the claim's start (WP 1-16b).
-// - the main server also serves sign-in and the claim's public half (auth-routes.ts, WP 1-16b).
+// - the main server also serves sign-in and the claim's public half (auth-routes.ts, WP 1-16b),
+//   and the owner's installation choice, the webhook self-test, and the webhook receiver
+//   (github-setup-routes.ts, WP 1-16c).
 //
 // The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
 // so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
@@ -35,6 +37,7 @@ import Fastify, {
 import { type AuthPort, addAuthRoutes } from './auth-routes.ts';
 import type { AuthService } from './auth-service.ts';
 import type { GithubAppStep } from './github-app-step.ts';
+import { addGithubSetupRoutes, type GithubSetupPort } from './github-setup-routes.ts';
 import {
   addFormParser,
   addPathOnlyLogging,
@@ -43,8 +46,15 @@ import {
   wantsHtml,
 } from './http-common.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
-import { appCreatedPage, manifestHandoffPage, PAGE_HEADERS, setupHomePage } from './setup-pages.ts';
+import {
+  appCreatedPage,
+  type HomeSetup,
+  manifestHandoffPage,
+  PAGE_HEADERS,
+  setupHomePage,
+} from './setup-pages.ts';
 import { SetupProblem, type SetupService } from './setup-service.ts';
+import type { TrustedProxies } from './trusted-proxies.ts';
 
 export const APP_PORT = 3000;
 
@@ -77,6 +87,10 @@ export interface AppServerOptions {
   setup?: () => Promise<SetupReadiness>;
   /** Sign-in and the claim's public half (WP 1-16b); omitted in tests that do not need it. */
   auth?: AuthPort;
+  /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
+  github?: GithubSetupPort;
+  /** `TRUSTED_PROXIES` (WP 1-16c): then `request.ip` is the client behind them. */
+  trustedProxies?: TrustedProxies | null;
 }
 
 declare module 'fastify' {
@@ -95,7 +109,14 @@ const FORWARDING_HEADERS = [
 
 export function buildAppServer(options: AppServerOptions): FastifyInstance {
   // The OAuth callback's query carries a one-time code, so requests are logged by path only.
-  const app = Fastify({ loggerInstance: options.logger, disableRequestLogging: true });
+  // Behind `TRUSTED_PROXIES`, `request.ip` is the right-most untrusted `X-Forwarded-For` address.
+  // `Host` pinning reads the `Host` header itself, never `X-Forwarded-Host`.
+  const trusted = options.trustedProxies ?? null;
+  const app = Fastify({
+    loggerInstance: options.logger,
+    disableRequestLogging: true,
+    ...(trusted === null ? {} : { trustProxy: (address: string) => trusted.trusts(address) }),
+  });
   const { origin } = options;
   addPathOnlyLogging(app);
   addFormParser(app);
@@ -150,7 +171,26 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  if (options.auth !== undefined) addAuthRoutes(app, options.auth);
+  const { auth, github } = options;
+  if (auth !== undefined) {
+    const homeSetup =
+      github === undefined
+        ? undefined
+        : async (): Promise<HomeSetup> => {
+            const shown = (error: unknown) => {
+              if (error instanceof SetupProblem) return { error: error.message };
+              app.log.error({ err: error }, 'cannot read the GitHub setup state');
+              return { error: 'see the app log' };
+            };
+            const [installations, webhook] = await Promise.all([
+              github.installations().catch(shown),
+              github.webhookStatus().catch(shown),
+            ]);
+            return { installations, webhook };
+          };
+    addAuthRoutes(app, auth, homeSetup);
+    if (github !== undefined) addGithubSetupRoutes(app, auth, github);
+  }
 
   // Caddy's on-demand TLS `ask` (deployment.md §4): 200 allows a certificate, anything else refuses.
   app.get<{ Querystring: { domain?: string } }>(

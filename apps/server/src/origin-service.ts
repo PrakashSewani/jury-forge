@@ -11,7 +11,7 @@ import {
   type TokenBucket,
   takeToken,
 } from '@jury-forge/domain';
-import { readOriginSetting, type Store } from '@jury-forge/store';
+import { readOriginSetting, readWebhookCheck, type Store } from '@jury-forge/store';
 import type { TlsProbe, TlsProbeResult } from './tls-probe.ts';
 
 export interface OriginState {
@@ -23,14 +23,22 @@ export interface OriginState {
 
 /**
  * What `/readyz` and setup report (first-run-setup Stage 1.5). `tls_front` needs the ADR-0036
- * proof (a verified webhook delivery and `insecure_ssl` = 0), which arrives with the GitHub App
- * (WP 1-16); until then `front` stays `tls_front_unverified`.
+ * proof (WP 1-16c): a signed webhook delivery on this origin's host, and a passed hook-config check
+ * for this origin (`insecure_ssl` = 0, the webhook URL on this origin). Until both hold, `front`
+ * is `tls_front_unverified` with the missing half as `reason`.
  */
 export type OriginReadiness =
   | { state: 'origin_unset'; frozen: false; tls_mode: TlsMode }
   | { state: 'tls_pending'; frozen: boolean; tls_mode: 'caddy'; reason: string }
   | { state: 'tls_issued'; frozen: boolean; tls_mode: 'caddy'; issuer: string; valid_to: string }
-  | { state: 'tls_front_unverified'; frozen: boolean; tls_mode: 'front' };
+  | {
+      state: 'tls_front_unverified';
+      frozen: boolean;
+      tls_mode: 'front';
+      /** `no_verified_delivery`, `proof_pending`, or the failed check's reason. */
+      reason: string;
+    }
+  | { state: 'tls_front'; frozen: boolean; tls_mode: 'front'; delivery: string };
 
 export type AskDecision = 'allow' | 'not_configured' | 'other_name' | 'front_mode' | 'rate_limited';
 
@@ -118,7 +126,18 @@ export class OriginService {
   async readiness(): Promise<OriginReadiness> {
     const { origin, frozen, tlsMode } = await this.current();
     if (origin === null) return { state: 'origin_unset', frozen: false, tls_mode: tlsMode };
-    if (tlsMode === 'front') return { state: 'tls_front_unverified', frozen, tls_mode: 'front' };
+    if (tlsMode === 'front') {
+      const check = await readWebhookCheck(this.#store);
+      const unverified = (reason: string) =>
+        ({ state: 'tls_front_unverified', frozen, tls_mode: 'front', reason }) as const;
+      if (check.verified === null || check.verified.host !== origin.host) {
+        return unverified('no_verified_delivery');
+      }
+      const proof = check.frontProof;
+      if (proof === null || proof.origin !== origin.url) return unverified('proof_pending');
+      if (!proof.ok) return unverified(proof.reason ?? 'proof_failed');
+      return { state: 'tls_front', frozen, tls_mode: 'front', delivery: check.verified.guid };
+    }
     const result = await this.#tlsResult(origin.host);
     return result.issued
       ? {

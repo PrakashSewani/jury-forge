@@ -43,6 +43,23 @@ export {
   readGithubApp,
 } from './github-app.ts';
 export {
+  type FrontProof,
+  GITHUB_BASE_URL,
+  InstallationBeforeClaimError,
+  InstallationError,
+  InstallationSelectedError,
+  readActiveInstallation,
+  readWebhookCheck,
+  recordFrontProof,
+  recordVerifiedDelivery,
+  recordWebhookRequest,
+  type SelectedInstallation,
+  selectInstallation,
+  type VerifiedDelivery,
+  WEBHOOK_CHECK_KEY,
+  type WebhookCheck,
+} from './github-setup.ts';
+export {
   type Claimant,
   type ConsumeResult,
   consumeSetupIntent,

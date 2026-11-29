@@ -41,7 +41,8 @@ export function addPathOnlyLogging(app: FastifyInstance): void {
         http: {
           method: request.method,
           path: request.url.split('?')[0],
-          remoteAddress: request.socket.remoteAddress,
+          // The client behind TRUSTED_PROXIES on the main server; the socket's peer otherwise.
+          remoteAddress: request.ip,
           statusCode: reply.statusCode,
         },
         responseTime: reply.elapsedTime,

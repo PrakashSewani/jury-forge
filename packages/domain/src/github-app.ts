@@ -143,3 +143,31 @@ export function oauthAuthorizeUrl(input: {
   url.searchParams.set('allow_signup', 'false');
   return url.toString();
 }
+
+/**
+ * The ADR-0036 hook-config half of the `front` proof: GitHub still verifies the webhook's
+ * certificate (`insecure_ssl` is 0) and delivers to this origin's webhook path. The other half is
+ * a signed delivery on this origin, checked by the caller.
+ */
+export type FrontProofResult =
+  | { ok: true }
+  | { ok: false; reason: 'insecure_ssl' | 'url_missing' | 'url_mismatch' };
+
+export function checkFrontHookConfig(
+  config: { url: string | null; insecureSsl: string | null },
+  origin: string,
+): FrontProofResult {
+  // GitHub documents 0 as the default; a missing value is not taken as proof.
+  if (config.insecureSsl?.trim() !== '0') return { ok: false, reason: 'insecure_ssl' };
+  if (config.url === null) return { ok: false, reason: 'url_missing' };
+  let url: URL;
+  try {
+    url = new URL(config.url);
+  } catch {
+    return { ok: false, reason: 'url_mismatch' };
+  }
+  if (url.origin !== origin || url.pathname !== WEBHOOK_PATH) {
+    return { ok: false, reason: 'url_mismatch' };
+  }
+  return { ok: true };
+}

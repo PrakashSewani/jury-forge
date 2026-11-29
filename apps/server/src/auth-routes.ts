@@ -11,23 +11,36 @@ import {
   SESSION_COOKIE_MAX_AGE_S,
 } from './auth-service.ts';
 import { hostCookie, readCookie, wantsHtml } from './http-common.ts';
-import { claimConfirmPage, homePage, PAGE_HEADERS } from './setup-pages.ts';
+import { claimConfirmPage, type HomeSetup, homePage, PAGE_HEADERS } from './setup-pages.ts';
 
 export type AuthPort = Pick<
   AuthService,
-  'startLogin' | 'callback' | 'confirmClaim' | 'session' | 'csrfForSession' | 'logout'
+  | 'startLogin'
+  | 'callback'
+  | 'confirmClaim'
+  | 'session'
+  | 'csrfForSession'
+  | 'logout'
+  | 'requireOwner'
 >;
 
-export function addAuthRoutes(app: FastifyInstance, auth: AuthPort): void {
+/** `homeSetup` adds the owner's GitHub steps to `/` (WP 1-16c). */
+export function addAuthRoutes(
+  app: FastifyInstance,
+  auth: AuthPort,
+  homeSetup?: () => Promise<HomeSetup>,
+): void {
   app.get('/', async (request, reply) => {
     const token = readCookie(request, SESSION_COOKIE);
     const session = await auth.session(token);
+    if (session === null || token === undefined) return html(reply).send(homePage(null));
+    const setup = homeSetup === undefined ? undefined : await homeSetup();
     return html(reply).send(
-      homePage(
-        session === null || token === undefined
-          ? null
-          : { login: session.user.login, csrf: auth.csrfForSession(token) },
-      ),
+      homePage({
+        login: session.user.login,
+        csrf: auth.csrfForSession(token),
+        ...(setup === undefined ? {} : { setup }),
+      }),
     );
   });
 
@@ -46,8 +59,8 @@ export function addAuthRoutes(app: FastifyInstance, auth: AuthPort): void {
     });
   });
 
-  app.get('/api/auth/github', async (_request, reply) => {
-    const { authorize_url: url } = await auth.startLogin();
+  app.get('/api/auth/github', async (request, reply) => {
+    const { authorize_url: url } = await auth.startLogin(context(request));
     return reply.header('cache-control', 'no-store').redirect(url, 302);
   });
 
@@ -114,9 +127,10 @@ function html(reply: FastifyReply): FastifyReply {
   return reply.headers(PAGE_HEADERS).type('text/html; charset=utf-8');
 }
 
-function context(request: FastifyRequest) {
+/** `request.ip` is the client behind `TRUSTED_PROXIES` (WP 1-16c), else the socket's peer. */
+export function context(request: FastifyRequest) {
   return {
-    ip: request.socket.remoteAddress ?? 'unknown',
+    ip: request.ip,
     requestId: request.id,
     userAgent: request.headers['user-agent'] ?? null,
   };

@@ -29,6 +29,7 @@ export const RoleEnvironmentSchema = z
     ),
     SETUP_BIND: optional,
     PUBLIC_URL: optional,
+    TRUSTED_PROXIES: optional,
   })
   .refine((env) => !(env.DATABASE_URL !== undefined && env.DATABASE_URL_FILE !== undefined), {
     path: ['DATABASE_URL'],

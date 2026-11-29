@@ -19,9 +19,10 @@
 //
 // The user's GitHub token is used for the three reads and dropped. Sessions are random 256-bit
 // tokens, stored hashed. CSRF: SameSite=Lax, the exact Origin, and a token derived from the
-// cookie's secret (security.md §5). The public sign-in start and callback share a global limit
-// (60 a minute), since they are reachable before sign-in and write rows; a per-client limit needs
-// TRUSTED_PROXIES (WP 1-16c). Until then the audit IP on the main server is Caddy's.
+// cookie's secret (security.md §5). The public sign-in start and callback are reachable before
+// sign-in and write rows, so they are limited per client (10 a minute) and globally (60 a minute).
+// The client is `request.ip`: behind `TRUSTED_PROXIES`, the visitor; that is also the audit `ip`
+// (WP 1-16c).
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { parseSetupRequest, SetupTokenRequestSchema } from '@jury-forge/contracts';
@@ -72,8 +73,12 @@ export const SESSION_COOKIE = '__Host-jf_session';
 export const CLAIM_COOKIE = '__Host-jf_claim';
 export const CLAIM_COOKIE_MAX_AGE_S = 10 * 60;
 export const SESSION_COOKIE_MAX_AGE_S = 7 * 24 * 60 * 60;
-/** Callbacks a minute, across all clients, before any intent is looked up. */
+/** Sign-in starts and callbacks a minute, across all clients, before any intent is looked up. */
 export const CALLBACK_BURST = 60;
+/** The same, per client address (WP 1-16c), so one client cannot use up the global limit. */
+export const CLIENT_BURST = 10;
+/** Client buckets kept; past it the oldest is dropped (it then starts full again). */
+export const CLIENT_BUCKETS_MAX = 10_000;
 
 export interface AuthContext extends SetupRequestContext {
   userAgent?: string | null;
@@ -104,6 +109,7 @@ export class AuthService {
   readonly #o: AuthServiceOptions;
   readonly #now: () => number;
   #callbacks: TokenBucket;
+  readonly #clients = new Map<string, TokenBucket>();
 
   constructor(options: AuthServiceOptions) {
     this.#o = options;
@@ -133,8 +139,8 @@ export class AuthService {
   }
 
   /** Public `GET /api/auth/github`: sign in after the claim. It writes a row, so it is limited. */
-  async startLogin(): Promise<{ authorize_url: string }> {
-    this.#limit();
+  async startLogin(context: SetupRequestContext): Promise<{ authorize_url: string }> {
+    this.#limit(context.ip);
     if (acceptsBootstrapToken(await readSetupState(this.#o.store))) {
       throw new SetupProblem(
         409,
@@ -168,7 +174,7 @@ export class AuthService {
     if (typeof code !== 'string' || typeof state !== 'string' || state.length > 128) {
       throw new SetupProblem(400, 'invalid_request', 'The sign-in link is incomplete.');
     }
-    this.#limit();
+    this.#limit(context.ip);
 
     const stateHash = sha256(state);
     let purpose: 'owner_claim' | 'login' = 'owner_claim';
@@ -301,6 +307,33 @@ export class AuthService {
     return useSession(this.#o.store, sha256(token));
   }
 
+  /**
+   * The signed-in owner, for the owner's routes (WP 1-16c): `not_signed_in` (401) without a live
+   * session, `not_owner` (403) when the session is not the owner's. A form post (`form` given) also
+   * needs the exact Origin and the session's CSRF token.
+   */
+  async requireOwner(
+    token: string | undefined,
+    form?: { body: unknown; origin: string | undefined },
+  ): Promise<ActiveSession> {
+    if (form !== undefined) await this.#requireOrigin(form.origin);
+    const session = await this.session(token);
+    if (session === null || token === undefined) {
+      throw new SetupProblem(401, 'not_signed_in', 'Sign in first.');
+    }
+    const owner = await readOwner(this.#o.store);
+    if (owner === null || owner.githubId !== session.user.githubId) {
+      throw new SetupProblem(403, 'not_owner', 'Only the owner can do this.');
+    }
+    if (form !== undefined) {
+      const csrf = (form.body as Record<string, unknown> | null)?.['csrf'];
+      if (typeof csrf !== 'string' || !sameText(csrf, csrfFor(token))) {
+        throw new SetupProblem(403, 'csrf_failed', 'The form is not valid; reload the page.');
+      }
+    }
+    return session;
+  }
+
   /** The CSRF token for a signed-in page's forms. */
   csrfForSession(token: string): string {
     return csrfFor(token);
@@ -326,11 +359,22 @@ export class AuthService {
     });
   }
 
-  /** One global bucket for the public sign-in routes (no per-client key before TRUSTED_PROXIES). */
-  #limit(): void {
-    const taken = takeToken(this.#callbacks, this.#now());
-    this.#callbacks = taken.bucket;
-    if (!taken.taken) {
+  /** A bucket per client address, then one global bucket, for the public sign-in routes. */
+  #limit(ip: string): void {
+    const now = this.#now();
+    const client = takeToken(
+      this.#clients.get(ip) ?? createTokenBucket(CLIENT_BURST, 60_000, now),
+      now,
+    );
+    this.#clients.delete(ip);
+    if (this.#clients.size >= CLIENT_BUCKETS_MAX) {
+      const oldest = this.#clients.keys().next();
+      if (oldest.done !== true) this.#clients.delete(oldest.value);
+    }
+    this.#clients.set(ip, client.bucket);
+    const global = client.taken ? takeToken(this.#callbacks, now) : null;
+    if (global !== null) this.#callbacks = global.bucket;
+    if (global === null || !global.taken) {
       throw new SetupProblem(
         429,
         'rate_limited',

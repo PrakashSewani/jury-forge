@@ -53,6 +53,15 @@ describe('loadRoleEnv', () => {
     });
   });
 
+  it('parses TRUSTED_PROXIES, and leaves it null when unset', () => {
+    expect(loadRoleEnv(base, files).trustedProxies).toBeNull();
+    const env = loadRoleEnv({ ...base, TRUSTED_PROXIES: '172.28.0.0/24' }, files);
+    expect(env.trustedProxies?.entries).toEqual(['172.28.0.0/24']);
+    expect(() => loadRoleEnv({ ...base, TRUSTED_PROXIES: '0.0.0.0/0' }, files)).toThrow(
+      /TRUSTED_PROXIES must not trust every address/,
+    );
+  });
+
   it.each([
     [{}, /JURY_MASTER_KEY_FILE is required/],
     [{ JURY_MASTER_KEY_FILE: '/run/secrets/master_key' }, /DATABASE_URL_FILE is required/],

@@ -6,7 +6,11 @@
 #    `encryption_key_mismatch` (WP 1-15a).
 # 2. With PUBLIC_URL set and Caddy pointed at Pebble (Let's Encrypt's test ACME server; test-only,
 #    never shipped), the configured name gets a valid certificate, every other name is refused,
-#    another Host gets 421, and /readyz reports tls_issued. `/` is the sign-in page (WP 1-16b).
+#    another Host gets 421, and /readyz reports tls_issued. `/` is the sign-in page (WP 1-16b). A
+#    forged X-Forwarded-For is not believed, and the webhook route refuses before an App exists.
+# 3. With compose.front.yaml (TLS ends in front; ADR-0036), Caddy publishes no port and serves plain
+#    HTTP, setup takes the `front` confirmation, /readyz reports tls_front_unverified, and the
+#    client address `app` sees is the one behind the trusted edge, not a forged one (WP 1-16c).
 # It needs Docker Engine with Compose v2, curl, sudo, free ports 80, 443, 8080, and 15000, and the
 # image tagged `jury-forge:local` (`docker build -t jury-forge:local .`). It works on a copy of
 # deploy/ in a temporary directory and removes it, volumes included.
@@ -30,7 +34,8 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$work/deploy"
-cp "$repo/deploy/compose.yaml" "$repo/deploy/Caddyfile" "$repo/deploy/init-secrets.sh" "$work/deploy/"
+cp "$repo/deploy/compose.yaml" "$repo/deploy/compose.front.yaml" "$repo/deploy/Caddyfile" \
+  "$repo/deploy/Caddyfile.front" "$repo/deploy/init-secrets.sh" "$work/deploy/"
 cp "$repo/deploy/.env.example" "$work/deploy/.env"
 sudo "$work/deploy/init-secrets.sh"
 test "$(sudo stat -c '%u %a' "$work/deploy/secrets/database_url")" = '65532 400' ||
@@ -236,6 +241,21 @@ code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_
 test "$code" = 401 || fail "/api/auth/session is not 401 through Caddy ($code)"
 test "$(tls "$origin_host" -o /dev/null -w '%{http_code}' -H 'Host: evil.jury-forge.test')" = 421 ||
   fail 'another Host is not 421'
+# The client address (WP 1-16c): Caddy believes no X-Forwarded-For from the internet, and app
+# believes only Caddy. So a forged value never becomes the logged address.
+curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
+  -H 'X-Forwarded-For: 6.6.6.6' -o /dev/null "https://$origin_host/api/auth/session?forged=1"
+seen=$(compose logs --no-color --no-log-prefix app | grep '"path":"/api/auth/session"' | tail -n 1)
+echo "$seen" | grep -q '"remoteAddress":"' || fail "no client address logged: $seen"
+if echo "$seen" | grep -Eq '"remoteAddress":"(6\.6\.6\.6|172\.28\.0\.[0-9]+)"'; then
+  fail "the logged client address is forged or Caddy's: $seen"
+fi
+# The webhook receiver answers through Caddy and refuses before an App exists (WP 1-16c).
+code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
+  -H 'content-type: application/json' -d '{}' -o "$work/webhook.json" -w '%{http_code}' \
+  "https://$origin_host/api/webhooks/github")
+test "$code" = 503 && grep -q '"code":"github_app_unset"' "$work/webhook.json" ||
+  fail "the webhook route did not refuse before the App ($code: $(cat "$work/webhook.json"))"
 for path in readyz healthz metrics "api/internal/tls/allow?domain=$origin_host"; do
   code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
     -o /dev/null -w '%{http_code}' "https://$origin_host/$path")
@@ -258,4 +278,35 @@ $reported || fail "/readyz does not report tls_issued: $(readyz)"
 readyz
 echo
 
-echo 'OK: the bundle is healthy, its boundaries hold, and only the origin gets a certificate'
+echo '== TLS in front (WP 1-16c, ADR-0036)'
+compose down
+with_front() { compose --file "$work/deploy/compose.front.yaml" "$@"; }
+with_front up --detach --wait --wait-timeout 180 --no-build
+for port in 80 443; do
+  if with_front port caddy "$port" 2> /dev/null | grep -Eq ':[1-9][0-9]*$'; then
+    fail "caddy publishes $port in the front variant"
+  fi
+done
+# PUBLIC_URL still freezes the origin, so the step takes only the confirmation.
+code=$(curl -s -o "$work/origin.json" -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"token\":\"$rotated\",\"tls_front\":true}" "$setup_url/origin")
+test "$code" = 200 || fail "setup refused the front confirmation ($code: $(cat "$work/origin.json"))"
+readyz | grep -q '"state":"tls_front_unverified"' || fail "/readyz is not tls_front_unverified: $(readyz)"
+readyz | grep -q '"reason":"no_verified_delivery"' || fail "/readyz gives no reason: $(readyz)"
+# edge <path> [wget args...]: plain HTTP to Caddy from the edge network, as a tunnel agent would.
+edge() {
+  local path=$1
+  shift
+  docker run --rm --network "${project}_edge" --entrypoint wget "$pg_image" -S -q -O /dev/null \
+    --header "Host: $origin_host" "$@" "http://caddy/$path" 2>&1 || true
+}
+edge 'api/auth/session' --header 'X-Forwarded-For: 6.6.6.6, 203.0.113.7' | grep -q ' 401 ' ||
+  fail 'the origin is not served over plain HTTP behind the front'
+seen=$(with_front logs --no-color --no-log-prefix app | grep '"path":"/api/auth/session"' | tail -n 1)
+echo "$seen" | grep -q '"remoteAddress":"203.0.113.7"' ||
+  fail "app did not get the visitor behind the trusted edge: $seen"
+edge readyz | grep -q ' 404 ' || fail '/readyz is reachable through the front'
+readyz
+echo
+
+echo 'OK: the bundle is healthy, its boundaries hold, only the origin gets a certificate, and the front variant serves without one'

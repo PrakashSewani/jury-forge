@@ -93,6 +93,7 @@ async function start(url: string, github: GithubTransport) {
     logLevel: 'trace',
     setupBind: { host: '127.0.0.1', port: 0, loopback: true },
     publicUrl: null,
+    trustedProxies: null,
   };
   const app: RunningApp = await startApp({
     env,

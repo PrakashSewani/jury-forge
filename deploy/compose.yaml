@@ -86,6 +86,9 @@ services:
       SETUP_BIND: 0.0.0.0:8080
       # Empty unless .env sets it: then it freezes the origin (ADR-0021).
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Only Caddy, on the pinned internal subnet, may tell app the client address (WP 1-16c).
+      # In both variants Caddy decides it; a load balancer in front is Caddy's to trust.
+      TRUSTED_PROXIES: 172.28.0.0/24
       JURY_MASTER_KEY_FILE: /run/secrets/master_key
     secrets: [database_url, master_key]
     networks: [internal, egress]

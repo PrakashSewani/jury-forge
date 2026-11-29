@@ -9,11 +9,16 @@ import {
   GithubApiError,
   type GithubTransport,
   GithubUnreachableError,
+  getAppInstallation,
   getAuthenticatedApp,
+  getHookConfig,
   getUser,
+  listAppInstallations,
+  listHookDeliveries,
   listUserInstallations,
   MAX_RESPONSE_BYTES,
   OAuthCodeError,
+  redeliverHookDelivery,
 } from './github-client.ts';
 
 const APP = {
@@ -169,6 +174,106 @@ describe('GitHub OAuth calls', () => {
     ).toEqual([{ id: 1, appId: 9, account: 'acme' }]);
     await expect(listUserInstallations(fake(200, {}), 't')).rejects.toMatchObject({ status: 502 });
     await expect(listUserInstallations(fake(403, {}), 't')).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('GitHub App installation and webhook calls (WP 1-16c)', () => {
+  const ACME = {
+    id: 11,
+    app_id: 77,
+    account: { login: 'Acme', type: 'Organization' },
+    repository_selection: 'all',
+    suspended_at: null,
+  };
+
+  it('lists installations with the App JWT and drops what it cannot use', async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const list = await listAppInstallations(
+      fake(
+        200,
+        [
+          ACME,
+          { ...ACME, id: 12, account: { login: 'octo', type: 'User' }, suspended_at: '2026-01-01' },
+          { ...ACME, id: 13, account: { slug: 'enterprise' } },
+          { ...ACME, id: 14, repository_selection: 'some' },
+          'junk',
+        ],
+        calls,
+      ),
+      'eyJ.jwt',
+    );
+    expect(calls[0]).toMatchObject({
+      url: 'https://api.github.com/app/installations?per_page=100',
+      headers: { authorization: 'Bearer eyJ.jwt' },
+    });
+    expect(list).toEqual([
+      {
+        id: 11,
+        appId: 77,
+        account: { login: 'Acme', type: 'organization' },
+        repositorySelection: 'all',
+        suspended: false,
+      },
+      {
+        id: 12,
+        appId: 77,
+        account: { login: 'octo', type: 'user' },
+        repositorySelection: 'all',
+        suspended: true,
+      },
+    ]);
+    await expect(listAppInstallations(fake(401, {}), 'j')).rejects.toBeInstanceOf(GithubApiError);
+    await expect(listAppInstallations(fake(200, {}), 'j')).rejects.toThrow('unexpected shape');
+  });
+
+  it('reads one installation, null when GitHub has none', async () => {
+    const calls: { url: string }[] = [];
+    expect(await getAppInstallation(fake(200, ACME, calls), 'j', 11)).toMatchObject({ id: 11 });
+    expect(calls[0]?.url).toBe('https://api.github.com/app/installations/11');
+    expect(await getAppInstallation(fake(404, {}), 'j', 11)).toBeNull();
+    await expect(getAppInstallation(fake(500, {}), 'j', 11)).rejects.toBeInstanceOf(GithubApiError);
+    await expect(getAppInstallation(fake(200, { id: 'x' }), 'j', 11)).rejects.toThrow(
+      'unexpected shape',
+    );
+  });
+
+  it('lists deliveries newest first and redelivers one', async () => {
+    const deliveries = await listHookDeliveries(
+      fake(200, [
+        { id: 1, guid: 'a', event: 'ping', delivered_at: '2026-11-29T10:00:00Z' },
+        { id: 2, guid: 'b', event: 'installation', delivered_at: '2026-11-29T12:00:00Z' },
+        { id: 3, guid: null, event: 'ping', delivered_at: '2026-11-29T13:00:00Z' },
+      ]),
+      'j',
+    );
+    expect(deliveries.map((d) => d.guid)).toEqual(['b', 'a']);
+    await expect(listHookDeliveries(fake(403, []), 'j')).rejects.toBeInstanceOf(GithubApiError);
+    await expect(listHookDeliveries(fake(200, {}), 'j')).rejects.toThrow('unexpected shape');
+
+    const calls: { method: string; url: string }[] = [];
+    await redeliverHookDelivery(fake(202, {}, calls), 'j', 2);
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: 'https://api.github.com/app/hook/deliveries/2/attempts',
+    });
+    await expect(redeliverHookDelivery(fake(422, {}), 'j', 2)).rejects.toBeInstanceOf(
+      GithubApiError,
+    );
+    await expect(redeliverHookDelivery(fake(202, {}), 'j', -1)).rejects.toThrow('not valid');
+  });
+
+  it('reads the hook config: insecure_ssl as string or number, never the secret', async () => {
+    const config = await getHookConfig(
+      fake(200, { url: 'https://j.example/api/webhooks/github', insecure_ssl: 0, secret: '***' }),
+      'j',
+    );
+    expect(config).toEqual({ url: 'https://j.example/api/webhooks/github', insecureSsl: '0' });
+    expect(await getHookConfig(fake(200, { insecure_ssl: '1' }), 'j')).toEqual({
+      url: null,
+      insecureSsl: '1',
+    });
+    expect(await getHookConfig(fake(200, {}), 'j')).toEqual({ url: null, insecureSsl: null });
+    await expect(getHookConfig(fake(401, {}), 'j')).rejects.toBeInstanceOf(GithubApiError);
   });
 });
 

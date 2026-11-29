@@ -37,12 +37,27 @@ export function acceptsBootstrapToken(state: SetupState): boolean {
 }
 
 /** What setup asks for next, computed by the server (invariant 3). Null once setup is done. */
-export type SetupStep = 'bootstrap_token' | 'origin' | 'github_app' | 'owner_claim' | 'provider';
+export type SetupStep =
+  | 'bootstrap_token'
+  | 'origin'
+  | 'github_app'
+  | 'owner_claim'
+  | 'installation'
+  | 'webhook'
+  | 'provider';
 
-/** The order is origin → GitHub App → owner claim (the App supplies the claim's OAuth client). */
+/**
+ * The next step for the state and the facts known. After the claim, the installation and the
+ * webhook self-test come before the provider (WP 1-16c); they gate `ready`, not the claim.
+ */
 export function nextSetupStep(
   state: SetupState,
-  facts: { originSet: boolean; appSet?: boolean },
+  facts: {
+    originSet: boolean;
+    appSet?: boolean;
+    installationSet?: boolean;
+    webhookVerified?: boolean;
+  },
 ): SetupStep | null {
   switch (state) {
     case 'uninitialized':
@@ -51,6 +66,8 @@ export function nextSetupStep(
       if (!facts.originSet) return 'origin';
       return facts.appSet === true ? 'owner_claim' : 'github_app';
     case 'claimed':
+      if (facts.installationSet === false) return 'installation';
+      if (facts.webhookVerified === false) return 'webhook';
       return 'provider';
     default:
       return null;

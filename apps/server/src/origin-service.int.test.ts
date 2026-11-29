@@ -186,6 +186,8 @@ describe.runIf(runtime)('origin service (WP 1-14)', () => {
         state: 'tls_front_unverified',
         frozen: false,
         tls_mode: 'front',
+        // WP 1-16c: the missing half of the ADR-0036 proof.
+        reason: 'no_verified_delivery',
       });
       expect(probe.calls).toEqual([]);
     } finally {
@@ -218,6 +220,8 @@ describe.runIf(runtime)('origin service (WP 1-14)', () => {
         state: 'tls_front_unverified',
         frozen: true,
         tls_mode: 'front',
+        // WP 1-16c: the missing half of the ADR-0036 proof.
+        reason: 'no_verified_delivery',
       });
     } finally {
       await store.destroy();

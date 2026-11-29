@@ -45,6 +45,7 @@ function roleEnv(databaseUrl: string, keyText = newKeyText()): RoleEnv {
     logLevel: 'info',
     setupBind: { host: '127.0.0.1', port: 0, loopback: true },
     publicUrl: null,
+    trustedProxies: null,
   };
 }
 
