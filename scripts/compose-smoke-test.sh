@@ -279,7 +279,9 @@ readyz
 echo
 
 echo '== TLS in front (WP 1-16c, ADR-0036)'
-compose down
+# Down with the Pebble file too: Pebble is on `edge` and `internal`, so a down without it leaves
+# those networks in use (found in CI).
+with_pebble down --remove-orphans
 with_front() { compose --file "$work/deploy/compose.front.yaml" "$@"; }
 with_front up --detach --wait --wait-timeout 180 --no-build
 for port in 80 443; do
