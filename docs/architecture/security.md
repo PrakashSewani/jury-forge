@@ -222,6 +222,19 @@ orgs. Joins must follow foreign-key columns; this is a review checklist item unt
 - **Sessions:** random 256-bit token, stored hashed, HttpOnly/Secure/SameSite=Lax; idle timeout
   8 h, absolute 7 d (technical-approach §3.9); re-auth for sensitive actions; revocation; session
   list.
+- *As built (WP 1-16b, 2026-11-29):*
+  - **OAuth:** the authorization code flow with PKCE (S256) and a single-use, hashed `state`. The
+    user's GitHub token is used for `/user` and `/user/installations` and then dropped.
+  - **Cookies:** `__Host-jf_session` (7 d) and `__Host-jf_claim` (10 min) are `Secure; HttpOnly;
+    SameSite=Lax; Path=/`, with no Domain.
+  - **CSRF:** the exact stored origin in the `Origin` header, plus a form token derived from the
+    cookie's secret (SHA-256 of a labelled input), so it needs no stored state.
+  - **Single operator:** only the owner signs in (`not_owner`).
+  - **Logging:** requests on both listeners are logged by path only, because the callbacks' query
+    strings carry one-time codes.
+  - **Gaps until `TRUSTED_PROXIES` (WP 1-16c):** the public sign-in routes have a global limit
+    only, and the audit IP behind Caddy is Caddy's.
+  - **Not built yet:** re-auth for sensitive actions, and the session list.
 - **CSRF:** SameSite plus an origin check plus a CSRF token for state-changing forms. Do not rely
   on `Sec-Fetch-Site` alone.
 - **API tokens (v1.2, the API/CLI surface):** scoped, hashed, expiring, last-used tracking,
