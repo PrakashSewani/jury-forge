@@ -135,6 +135,24 @@ remedy and a docs anchor; no raw stack traces.
 - *Owner decision 2026-11-28:* only a hash is stored, so the token cannot be printed again.
   `jury-forge setup token` therefore **rotates** it: with host access, it disables the old token,
   prints a new one once, and audits the rotation. Built in WP 1-15b.
+- *Owner decisions 2026-11-29 (WP 1-15b):*
+  - **The token authorizes every pre-claim step.** Each setup POST (origin now; the GitHub App in
+    WP 1-16) carries the token in its body, never in a URL, until the claim disables it. "Single
+    use" means one claim. No setup cookie, so `curl` and `jury-forge setup domain` work like the
+    browser, and the token is also the CSRF defence.
+  - **The pause lifts by itself.** The failure that makes 5 in 15 minutes starts a pause. The pause
+    lifts 15 minutes after that failure. It is audited (`setup.token_paused`), logged once at
+    `error`, and shown in the `/readyz` body and `GET /setup/api/state`. While paused no token is
+    compared, not even the right one.
+  - **The app issues a token at start when none is live.** That covers the first boot, and a
+    restart after the 24 h expiry (a restart needs host access, like `setup token`). If a token is
+    live, the app logs only that one is live.
+- *As built (WP 1-15b):* the token is `jfs_` plus 43 base64url characters (256 bits). The log line
+  is written at `info` whatever `LOG_LEVEL` is, with the token in the field `setup_token`. Before
+  any comparison, a request passes a per-peer limit (10 a minute, keyed on the socket address) and
+  a global one (30 a minute), and gets `429 rate_limited` past them. Responses: `401 token_invalid`,
+  `410 token_unavailable` (none live, or expired), `409 instance_claimed`, `429 setup_paused`
+  (with `Retry-After`). Every compared attempt is audited without token material.
 
 ### Stage 1.5 — Public origin (domain)
 
@@ -161,6 +179,13 @@ on the host, or `jury-forge setup domain <host>` — never by exposing setup on 
      Whether the name reaches this host is proven after the save: by Caddy's issuance
      (`tls_pending` until then), or in `front` mode by the ADR-0036 proof. No egress beyond DNS.
      Built in WP 1-15b.
+
+     *As built (WP 1-15b):* "not public" also covers the other special-purpose ranges no public
+     host can have: CGNAT, documentation, benchmarking, multicast, reserved, and IPv4-mapped IPv6.
+     A resolver failure is `dns_error` (503, retry), never a pass. With `PUBLIC_URL` set, the step
+     takes only the TLS-mode confirmation, a different origin gets `409 origin_frozen`, and the DNS
+     check is `doctor`'s (WP 1-17). The ports check is not built: the owner decision allows no
+     egress beyond DNS, so issuance (or the ADR-0036 proof) is the test.
 3. Confirmation writes `instance.public_url` and audits `origin.set` (actor, old, new, IP).
 4. **Post-save validation** (the origin is stored, so Caddy can authorize it):
    - **TLS:** Caddy's `ask` endpoint authorizes `public_url`; Caddy issues on demand. The UI shows

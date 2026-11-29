@@ -317,6 +317,47 @@ origin plumbing, and the origin is set only by `PUBLIC_URL` until WP 1-15.
     rebinding.
   - **Later:** `rotate-key` (a keyring) and backups with the key.
 
+**Progress (2026-11-29): WP 1-15b is written.**
+- **Owner decisions (2026-11-29):**
+  - the token travels in the body of every pre-claim setup POST until the claim disables it (no
+    setup cookie);
+  - the pause lifts 15 minutes after the failure that started it, and is audited, logged at
+    `error`, and shown in `/readyz`;
+  - the app issues a token at start when none is live.
+- **Built:**
+  - **`domain`:** the setup state machine (`uninitialized → bootstrapping → claimed → ready ⇄
+    degraded`), the next step, and the pause rule (`tokenLockout`).
+  - **`crypto`:** the token (`jfs_` + 256 bits in base64url) and its SHA-256.
+  - **`contracts`:** the zod request bodies of the setup API.
+  - **`store`:** migration 0008 `bootstrap_tokens`, and the setup state in `instance_settings`.
+    Issuing and checking lock the instance org row, so concurrent guesses are serialised. The pause
+    is derived from the audit log, with times from `clock_timestamp()` read under the lock.
+  - **`apps/server`:**
+    - the setup API on the setup listener, with the per-peer and global limits;
+    - the loopback-`Host` check (421) and the cross-origin check (403);
+    - the Stage 1.5 origin step: `parseOrigin`, then the "resolves publicly" DNS check, then the
+      compare-and-set write, then the post-save state;
+    - the boot token, and `main.js setup token`;
+    - `setup` in the `/readyz` body.
+- **The exit:**
+  - unit tests, and integration tests through the real `app` role and against PostgreSQL;
+  - a fault-injection test: 10 concurrent wrong guesses give exactly one pause;
+  - the smoke test's new "setup token" phase (logged token, wrong token, rebinding `Host`, rotation,
+    and the rotated token absent from every log).
+- **Found and fixed on the way:** `now()` is the transaction's start time. A request that waited
+  for the lock saw the pause row as "from the future" and ignored it. That let 7 of 10 concurrent
+  guesses be compared instead of 5.
+- **Carried forward:**
+  - **WP 1-16:** the claim disables the token (`disabled_reason = 'claimed'`, state → `claimed`).
+    Setup refuses an origin change once the App exists (`setup_step_out_of_order`); that change
+    becomes the owner action.
+  - **WP 1-17:** `jury-forge setup token` and `setup domain` wrap the API and `main.js setup
+    token`. `setup disable` and `create-admin --recover` are not built yet. `doctor` runs the DNS
+    check for a frozen origin.
+  - **WP 1-18:** the egress module may take over the public-address classifier
+    (`apps/server/src/dns-check.ts`).
+  - **WP 1-41:** the setup pages over this API.
+
 ### M1.3 — Providers and egress
 
 | WP | Title | Size | Contents | Done when |

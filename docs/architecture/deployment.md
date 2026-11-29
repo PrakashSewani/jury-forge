@@ -341,6 +341,12 @@ it on fresh amd64 and arm64 runner VMs. Where they differ from the illustrative 
 - **Caddy:** the Caddyfile is the minimum for WP 1-13. Health, metrics, and `/api/internal/*`
   answer 404 on the public listener. WP 1-14 added the `ask` endpoint (below); with no origin it
   refuses every name, so `:443` refuses every handshake.
+- **Setup API (WP 1-15b):** `GET /setup/api/state`, `POST /setup/api/token`, and
+  `POST /setup/api/origin` (Stage 1.5), JSON or HTML form, bodies at most 8 KiB, errors as problem
+  details. The listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`) and gets
+  `421` otherwise, against DNS rebinding. A POST from another browser origin gets `403
+  cross_origin`. A new token: `docker compose exec app /nodejs/bin/node /app/dist/main.js setup
+  token` (`jury-forge setup token` in WP 1-17). It prints to the terminal, not to the log.
 - **Setup listener:** `0.0.0.0:8080` inside the container, published on `127.0.0.1:8080` only. The
   other containers on `internal` can also reach it; the bootstrap token (WP 1-15) is what guards it
   from them.
@@ -685,7 +691,7 @@ security is signature verification + rate limiting, not IP allowlisting.
 | Secret | Where | Rotation |
 | ------ | ----- | -------- |
 | Master key (`JURY_MASTER_KEY_FILE`) | File only (Docker secret, mode 0400), never in the DB or an env value; backed up separately | Envelope-encrypted data keys allow rotation; `jury-forge rotate-key` rewraps them |
-| Bootstrap token | Generated once, hashed at rest, printed once; no env override in v1 | Disabled on claim; `setup rotate` |
+| Bootstrap token | Generated at start when none is live, hashed at rest, printed once; no env override in v1 | Disabled on claim; `setup token` rotates it (WP 1-15b) |
 | GitHub App private key, client secret, webhook secret | Postgres, envelope-encrypted | Re-enter/re-issue via the UI; audited |
 | Provider keys | Postgres, envelope-encrypted, origin-bound | Verify/rotate in the UI; write-only |
 | Receipt signing key | Postgres, encrypted under the master key (technical-approach §3.9) | Public key published at `/api/receipts/public-key` |
