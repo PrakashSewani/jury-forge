@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 merged; WP 1-19-1 written, 1-19-2 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -19,19 +19,62 @@ one phase `in progress` and exactly one next action.
 
 **Phase:** 1b. **M1.2 (install and setup)** is built through WP 1-17 (PRs #17–#27; 1-17b is merge
 `00d31d1`); its exit, "clean-VM setup reaches claimed" with real github.com, is the owner action below.
-**M1.3 (providers and egress)** has started: WP 1-18, the egress module, is written (below).
+**M1.3 (providers and egress)** has started: WP 1-18, the egress module, is merged (PR #28, merge
+`c499410`). WP 1-19, provider onboarding, is in two pull requests; **WP 1-19-1, the catalog core, is
+written** (below).
 
-**Branch:** `feat/egress` (WP 1-18); it lands in `dev` through its pull request.
+**Branch:** `feat/provider-onboarding` (WP 1-19-1); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-19, provider onboarding**, after 1-18 merges: add and verify a key (write-only,
-encrypted, bound to its origin), `/models` discovery with the catalog and registry enrichment, refresh,
-and deprecation; no free-text model; an invalid key stores nothing. It uses the egress module's
-`pinLocalOrigin` and rules, and the owner-only, re-authenticated, audited rule for `local` providers
-(ADR-0030). `provider-model-discovery.md` is the spec (approved for its MVP rows).
+**Next action:** **WP 1-19-2, provider onboarding service and API**, after 1-19-1 merges:
+- `/api/v1/providers` (spec §7): add, verify, refresh, list, detail, models, rename, rotate the key,
+  disable, and soft-delete, all owner-only, with the CSRF and fresh re-authentication rules of
+  `requireFreshOwner`, rate limits on add and verify (spec §9), and an audit row for every action,
+  including a refused non-owner attempt;
+- the service that joins the pieces: normalise the URL (`resolveProvider`), build one egress per call
+  (a hosted exact-origin rule, or `pinLocalOrigin` for `local`, which also needs the instance's own
+  ports and the database host as `InstanceSelf`), `fetchCatalog`, `verifyKey`, `enrichModels`, then
+  `createProvider` with the key sealed under `providerKeyContext`;
+- refresh and failure through `refreshCatalog` and `recordRefreshFailure` (the 1-28a cron reuses them);
+- API words over stored ones (`deprecated`, `catalog`/`manual`/`unknown`, the six kinds);
+- `doctor`'s `local` providers: pinned addresses and plain HTTP (carried from 1-18).
+
+**Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
+`PUT /api/v1/providers/:id/models/:modelId/price` is proposed. Three catalog defaults are open to the
+owner too (Q-053: stale after 72 h, no automatic reviewer restore, base price only).
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-19-1 provider catalog core)
+
+- **Owner decisions (2026-12-06):**
+  - WP 1-19 is two pull requests, 1-19-1 (this one) and 1-19-2 (`1-19a` is the capability probe);
+  - 1-19 itself rejects a bad key on a provider whose `/models` is public (a minimal completion), so
+    "an invalid key stores nothing" is true from the first merge;
+  - the registry ships its format and only entries read from a source, with no prices;
+  - the API uses the spec's words and maps them to the stored ones; the migration only adds columns.
+- **Built:**
+  - **Migration 0012** (expand-only): provider `degraded`, soft delete, `catalog_fetched_at`,
+    `last_refresh_error`; model `first_seen_at`, `removed_at`, `price_updated_at`, `registry_version`,
+    `lifecycle`; the name is unique among live providers. `db.generated.ts` regenerated.
+  - **`domain`:** the six kinds and their mapping to the three wire kinds, `resolveProvider` and
+    `normalizeBaseUrl`, exact per-token to per-1M price conversion, and catalog freshness.
+  - **`gateway`:** the per-kind `/models` parsers (OpenRouter, CommandCode, Anthropic with
+    pagination, OpenAI-style, local), `fetchCatalog` (8 MiB, 20 s), `verifyKey` (a made-up key
+    first, then one minimal completion where `/models` is public), the safe error taxonomy, and the
+    registry (schema, enrichment, and a snapshot of four Claude models).
+  - **`store`:** `createProvider` (provider, sealed key, catalog, and audit in one transaction),
+    `refreshCatalog` (added, changed, removed, returned, affected reviewers; an admin price survives;
+    an empty list is refused), `recordRefreshFailure`, and the reads.
+- **Evidence read first (2026-12-06):** OpenRouter's live `/models` is 917 KB, close to the egress cap
+  of 1 MiB; some prices are `"-1"` and some models carry tiered `overrides`; CommandCode's has 112
+  models and no prices; Anthropic's list is paginated and carries limits and `lifecycle`.
+- **Not built:** the API, the service, re-authentication, rate limits, rotation, disable, delete, the
+  price override route, and `doctor`'s provider checks (all 1-19-2); the capability probe (1-19a).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `provider-model-discovery.md` ("As built (WP 1-19-1)"), `data-model.md` (providers and
+  models), `security.md` T-03, Q-053, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-18 egress module)
 
@@ -1019,6 +1062,31 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-19-1 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check`: typecheck, Biome, dependency rules (189 modules, 0 violations), licences, 745 unit
+  tests with the coverage gate, and the integration suite (25 files, 150 tests; 16 new in
+  `providers.int.test.ts` against PostgreSQL 17) all passed. A first Biome run failed on a control
+  character in a regular expression; it is now a character-code loop.
+- `gateway` tests drive the real egress module against a scripted loopback server (a `local` rule):
+  the catalog fetch (Bearer and Anthropic headers, pagination and its two loops, every status code
+  mapped, no body or key in any error, a catalog above 1 MiB accepted and one above its 8 MiB cap
+  refused, a refused connection, an egress refusal, header-unsafe keys refused before a request) and the
+  key check (the made-up key, the public-`/models` case, both token-limit spellings, three candidates,
+  a rate limit, Messages and Responses routes). The parsers read fixtures cut from the live OpenRouter
+  and CommandCode answers of the day.
+- The store tests were checked with two deliberate breaks, each caught: removing the admin-price guard,
+  and flagging a reviewer by any activated version instead of its current one.
+- Migration 0012 passes the up, down, and up round trip; the drift test regenerates
+  `db.generated.ts` with no difference; `main.js migrate` now applies 12.
+- `docker build` of the image succeeds, and inside the distroless image `@jury-forge/gateway`,
+  `@jury-forge/domain`, and the registry snapshot load and enrich `claude-opus-5-5` to 128,000 output
+  tokens.
+- **Not verified:** a real provider key, on any provider (no key was used; the OpenAI response shape is
+  from the shape OpenRouter and CommandCode share, not from OpenAI); a minimal completion on
+  CommandCode's `/messages` (the key check tries chat routes first for that reason); a third-party
+  Anthropic-compatible gateway with `anthropic-version: 2026-10-21`; the CI `image` job for this PR.
 
 **WP 1-18 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

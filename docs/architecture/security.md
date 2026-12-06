@@ -108,6 +108,13 @@ a run sends the key in the auth header. (The PoC's F-004.)
   metadata stay blocked (ADR-0030).
 - Credential changes require re-authentication and are audited.
 - Reuse copies a reference to a credential, not a free-floating ciphertext.
+- *As built (WP 1-19-1):* a provider key is sealed with a context that names the org, the provider, and
+  its origin, so a ciphertext copied to another provider row or origin does not open. A provider's
+  origin never changes (a new origin is a new provider). The key is checked before it is stored: the
+  `/models` route is called again with a made-up key, and if that is answered the route does not
+  check keys, so one minimal authenticated completion decides (a fixed prompt and no repository
+  content, capped at 256 output tokens). A header-unsafe key is refused before any request. No error,
+  log line, or audit row carries a key, a response body, or a header (tested).
 - In multi-user mode, credential use is a scoped permission.
 
 ### T-04 SSRF
