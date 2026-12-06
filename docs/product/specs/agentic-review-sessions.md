@@ -404,6 +404,18 @@ with path/language/label scope. A required reviewer that cannot run blocks the r
 configuration fallback. The full model is in
 [`reviewer-assignment-and-roles.md`](reviewer-assignment-and-roles.md) and ADR-0016.
 
+*As built (WP 1-26a, 2026-12-06):* `routeReviewers` (`domain`, pure) is the router's MVP subset: binding, availability,
+and budget. A reviewer can run when its binding is enabled, it is `active`, it has an active (or pinned) version
+with a model, the model is `available` on a live provider, a capability probe passed for it at today's probe and SDK
+versions (the same gate as binding a model), and no blocking budget for the repository, installation, session, or
+requester is used up. `admitReview` (`apps/server`) upserts the pull request's session and routes: **a reviewer can
+run** gives a queued turn whose `config_snapshot.route` lists every binding with `run` or `skip` and the reason, and
+`router.routed` is audited; **none can** gives no turn, `pr_sessions.needs_human_reason` set to
+`no_reviewer_bound`, `required_reviewer_unavailable`, or `no_reviewer_can_run`, and `router.fallback` audited. A
+required reviewer that cannot run blocks the whole review, and a default reviewer that could have run says
+`blocked_by_required`. The Check Run's `action_required` and the fallback comment are WP 1-27. `setBinding` writes
+a repository's binding with an audit row (no per-repository toggle beside it: ADR-0013).
+
 ## 7. PR review and branch review
 
 Two review modes, both session turns:

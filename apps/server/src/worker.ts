@@ -15,6 +15,7 @@ import {
   type QueueLogLevel,
 } from '@jury-forge/store';
 import type { Logger } from 'pino';
+import { admitReview } from './admit-review.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
@@ -83,10 +84,15 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
         {
           store,
           forgeFor,
-          onAdmitted: async ({ intent }) => {
-            logger.info(
-              `A review of ${intent.repo.fullName}#${intent.prNumber} was admitted; it starts with the session work (WP 1-27).`,
-            );
+          onAdmitted: async (admitted) => {
+            const orgId = await instanceOrgId(store);
+            const result = await admitReview({ store }, orgId, admitted);
+            const what = `${admitted.intent.repo.fullName}#${admitted.intent.prNumber}`;
+            if (result.outcome === 'turn')
+              logger.info(`Review of ${what} routed: turn ${result.turnId}.`);
+            else if (result.outcome === 'fallback')
+              logger.warn(`Review of ${what} not started: ${result.fallback}.`);
+            else logger.warn(`Review of ${what} not started: the repository is not known yet.`);
           },
           log: (level, message) => logger[level](message),
         },

@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-25 merged; WP 1-26 written; 1-26a next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-26 merged; WP 1-26a written; 1-27 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/safety-core` (WP 1-26); it lands in `dev` through its pull request.
+**Branch:** `feat/router-bindings` (WP 1-26a); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 27 of 51 work packages are done after this PR; 24 remain.**
+**Phase 1b: 28 of 51 work packages are done after this PR; 23 remain.**
 
-**Next action:** **WP 1-26a, router, bindings, and fallback**: `reviewer_repo_bindings` for the one built-in
-reviewer (`required` or `default`; ADR-0013, ADR-0016), the router steps of `agentic-review-sessions` §6 (binding,
-availability, budget), the reason each reviewer ran or was skipped recorded in the timeline, and the case where no
-reviewer can run. It is also where an admitted review request (`onAdmitted`, WP 1-26) first becomes a session.
-Then 1-27 (Check Run), 1-28 and 1-28a (crons).
+**Next action:** **WP 1-27, the Check Run lifecycle**: `queued` to `in_progress` to `completed`, the `PR review` action,
+failure reasons, and the placeholder comment option, matching the review-progress spec. It also gives the routed turn its
+job (a routed turn is queued but not enqueued yet) and posts the `action_required` fallback the router records. Then 1-28
+and 1-28a (crons), and the first review (1-29 to 1-34).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +40,17 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-26a router, bindings, and fallback)
+
+- **Built:** `routeReviewers` (`domain`, pure; the rule that a required reviewer that cannot run blocks the
+  review and nothing runnable is a fallback, never a clean review); `readRouteCandidates`, `budgetBlocked`, and
+  `setBinding` (`store`; the model gate is the same capability probe check as binding a model); `admitReview`
+  (`apps/server`: the session, then a turn with the reason for each reviewer in its snapshot, or the fallback on
+  the session and no turn); the worker's `onAdmitted` calls it.
+- **Not yet:** the Check Run, the fallback comment, and the turn's job (WP 1-27); built-in reviewer seeding and the
+  binding UI (WP 1-41, 1-43); path and language scope (v1).
+- **Open question:** Q-061.
 
 ### Landed this session (2026-12-06, WP 1-26 safety core)
 
@@ -1223,6 +1233,23 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-26a locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (271 modules, 0 violations), licences, 1142 unit
+  tests, and 281 integration tests (37 files).
+- Unit: the router's rules, including a property test that a reviewer runs only when available and nothing runs
+  when a required bound reviewer cannot. Breaking the required-reviewer block and the no-bindings fallback on
+  purpose failed the tests that should catch them; restored.
+- Integration (PostgreSQL 17): no binding gives the fallback, a session marked `no_reviewer_bound`, and no turn; a
+  disabled binding is no binding; a required reviewer with no version, no model, an unprobed model, archived, or
+  misconfigured means no review and the reason is recorded; a removed model, a disabled provider, and a stale
+  probe each make a reviewer unavailable; a runnable reviewer gets a queued turn whose snapshot lists who runs and
+  why, and clears an earlier fallback; an unavailable default reviewer is skipped with its reason while the rest
+  run, and a required one blocks the lot (`blocked_by_required`); a used-up blocking budget stops the review and a
+  warning budget does not; one session per pull request; bindings are audited and an archived reviewer is refused.
+- **Not verified:** a real provider's probe through the router (the probe itself is covered by WP 1-19a); the CI
+  `image` job for this PR.
 
 **WP 1-26 locally:**
 
