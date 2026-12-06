@@ -214,7 +214,11 @@ describe('failures', () => {
       .forge.getPullRequest({ repo, number: 7 })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ForgeError);
-    expect(error).toMatchObject({ code, status, retryAfterSeconds: wait });
+    expect(error).toMatchObject({ code, status });
+    const waited = (error as ForgeError).retryAfterSeconds;
+    // A reset time is read against the clock, so it may be a second short; a Retry-After is exact.
+    if (wait === 90) expect([89, 90]).toContain(waited);
+    else expect(waited).toBe(wait);
     expect((error as ForgeError).message).not.toMatch(/ghs_leak|explanation|secret/);
   });
 
