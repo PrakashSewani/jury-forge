@@ -93,6 +93,27 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The provider’s call limit kept the review waiting too long.',
       remedy: 'Request the review again in a few minutes.',
     },
+    forge_unavailable: {
+      what: 'GitHub could not be reached to read the pull request.',
+      remedy: 'Request the review again in a few minutes.',
+    },
+    forge_access: {
+      what: 'GitHub refused access to this pull request.',
+      remedy:
+        'Check that the GitHub App is installed on this repository with the permissions it needs, then request the review again.',
+    },
+    forge_rejected: {
+      what: 'GitHub did not accept the request for this pull request.',
+      remedy: 'Request the review again; if it repeats, open the session for details.',
+    },
+    pr_not_found: {
+      what: 'The pull request could not be found.',
+      remedy: 'It may have been deleted or the App may have lost access to the repository.',
+    },
+    pr_closed: {
+      what: 'The pull request was closed before the review ran.',
+      remedy: 'Reopen it and request the review again if you still want one.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

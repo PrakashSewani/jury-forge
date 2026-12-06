@@ -147,6 +147,16 @@ rewrite the rules it is reviewed by, which Copilot allows because it reads from 
 **Acceptance:** the receipt lists every instruction file used, with its path, SHA, and token count;
 edits in the head branch never affect the current review.
 
+*As built (WP 1-29, 2026-12-06):* the `fetch` step (`packages/pipeline/src/fetch/`) reads, for a review turn, the diff at the head commit
+(kept as a 30-day artefact) and **everything else at the base commit**: the five fixed files, the `.github/instructions/**/*.instructions.md`
+files (walked to three levels, at most 100 entries), and `.jury-forge.yml` or `.github/jury-forge.yml`. Each file is read up to 64 KiB (a bigger
+one is recorded as skipped), cut to 8 KiB on a character boundary with the cut recorded, and the set is held to 32 KiB; path-specific files apply
+only when their `applyTo` globs match a path the pull request changes (at most 20 are read). The turn's record lists every file used with its path,
+its application globs, its bytes and token estimate, and whether it was cut, and every file skipped with the reason. A pull request that changes any
+instruction or config file gets `changed_by_pr` and the note "Review rules changed in this PR; they take effect after merge." The tests make the
+property the point: the head branch holds hostile versions of the rules and none of their text reaches the output, and not one request names the
+head commit's contents.
+
 ### S12. Jury charges — natural-language pass/fail checks (v1, Q-039)
 
 A repo defines up to 10 charges in `.jury-forge.yml` (read from the base SHA). Examples: "every

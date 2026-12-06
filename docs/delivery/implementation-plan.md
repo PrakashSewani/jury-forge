@@ -629,6 +629,13 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-29 is written** (WP 1-28 and 1-28a merged in PR #41).
+- **Built:** the `fetch` step, the instruction-file and config rules, and the forge's directory listing.
+- **The exit:** a pull request that changes the instruction files is flagged; edits at the head are ignored (the rules are read from the base commit
+  only, proven by the requests made).
+- **Carried forward:** WP 1-30 reads `diff` (stored, `too_large`, or `over_cap`) and `pr.changed_files`; WP 1-31 builds the prompt from
+  `instructions.files` (trust-labelled) and matches `applyTo` per hunk; WP 1-34 enqueues the turn and drives the Check Run's later phases.
+
 **Progress (2026-12-06): WP 1-28 and 1-28a are written** (WP 1-27 merged in PR #40).
 - **Built:** the reconciler, the stuck-turn sweep, the daily catalogue refresh, and retention (`apps/server`), their store
   queries, and the forge's label listing; the worker registers them.

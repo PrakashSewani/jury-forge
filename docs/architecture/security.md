@@ -264,6 +264,14 @@ host's history and judged by the same rules as a live request (a label from some
 nothing and is audited once), and a label with no recorded labeler starts nothing. A dropped delivery therefore cannot
 be turned into a review by anyone who could not have asked for it.
 
+*As built (WP 1-29, T-01 and T-11):* instruction files and the repository config are untrusted input that is **trusted by position, not by content**: they
+are read only from the base commit, so a pull request cannot rewrite the rules it is reviewed by; they are capped (8 KiB each, 32 KiB together) with every
+cut recorded; they are instructions context and never evidence; and nothing outside the S11 set is read as an instruction (a test fixes the exact set,
+including that `src/AGENTS.md` and `.github/instructions/notes.md` are not in it). `.jury-forge.yml` is parsed with YAML's core schema (no tags, so no code
+or custom types), a 10-alias limit, unique keys, and a 32 KiB cap, then validated against one schema; an unusable file is the defaults and a note that
+names settings by key and never quotes the file. A path-specific file's `applyTo` is matched by a table-driven segment matcher whose cost is bounded by
+glob length times path length, so a hostile glob cannot stall a review. Injection-corpus cases for each file type are WP 2-31.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.
