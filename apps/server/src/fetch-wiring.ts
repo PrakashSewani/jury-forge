@@ -1,9 +1,16 @@
 // The server's side of the `fetch` step (WP 1-29): where a turn's diff is kept, and where a turn's pull
 // request is. The step itself is in `pipeline`, which depends on neither the store nor the host.
 
-import type { DiffSink } from '@jury-forge/contracts';
-import type { FetchTarget } from '@jury-forge/pipeline';
-import { ARTEFACT_MAX_BYTES, putArtefact, readReportTarget, type Store } from '@jury-forge/store';
+import type { DiffStore } from '@jury-forge/contracts';
+import { inputTokenCap } from '@jury-forge/domain';
+import type { FetchTarget, PlanBudget } from '@jury-forge/pipeline';
+import {
+  ARTEFACT_MAX_BYTES,
+  getArtefact,
+  putArtefact,
+  readReportTarget,
+  type Store,
+} from '@jury-forge/store';
 
 /** Artefacts are kept thirty days (security.md "Data at rest"); the retention cron deletes them after. */
 export const DIFF_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -13,9 +20,15 @@ export const DIFF_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * secret in a diff out of a provider's request runs where the prompt is built, and the diff is code the
  * operator's own instance already holds.
  */
-export function diffSinkFor(store: Store, now: () => Date = () => new Date()): DiffSink {
+export function diffStoreFor(store: Store, now: () => Date = () => new Date()): DiffStore {
   return {
     maxBytes: ARTEFACT_MAX_BYTES,
+    async get(orgId, id) {
+      const stored = await getArtefact(store.forOrg(orgId), id);
+      return stored === null || stored === undefined || stored.kind !== 'diff'
+        ? null
+        : stored.bytes;
+    },
     async put(orgId, diff) {
       const stored = await putArtefact(store.forOrg(orgId), {
         kind: 'diff',
@@ -40,5 +53,60 @@ export function targetLoaderFor(
       repo: { installationId: target.installationExternalId, owner, name },
       prNumber: target.prNumber,
     };
+  };
+}
+
+/**
+ * The plan step's budget for a turn: the smallest input cap among the reviewers the router chose for it
+ * (Q-031: the smaller of 70 % of the model's context window and 100,000 tokens, 32,000 when the window is
+ * unknown), and the repository's language. Null when the turn named no reviewer or none has a model.
+ */
+export function budgetLoaderFor(
+  store: Store,
+): (turn: { orgId: string; turnId: string; sessionId: string }) => Promise<PlanBudget | null> {
+  return async (turn) => {
+    const scope = store.forOrg(turn.orgId);
+    const row = await scope
+      .selectFrom('session_turns')
+      .select('config_snapshot')
+      .where('id', '=', turn.turnId)
+      .executeTakeFirst();
+    const reviewers =
+      (row?.config_snapshot as { reviewers?: { version_id: string | null }[] } | null)?.reviewers ??
+      [];
+    let cap: number | null = null;
+    for (const reviewer of reviewers) {
+      if (reviewer.version_id === null) continue;
+      const model = await scope
+        .selectFrom('reviewer_versions')
+        .innerJoin('provider_models', (join) =>
+          join
+            .onRef('provider_models.id', '=', 'reviewer_versions.provider_model_id')
+            .onRef('provider_models.org_id', '=', 'reviewer_versions.org_id'),
+        )
+        .select('provider_models.context_window as window')
+        .where('reviewer_versions.id', '=', reviewer.version_id)
+        .executeTakeFirst();
+      if (model === undefined) continue;
+      const reviewerCap = inputTokenCap(model.window);
+      cap = cap === null ? reviewerCap : Math.min(cap, reviewerCap);
+    }
+    if (cap === null) return null;
+    const language = await scope
+      .selectFrom('session_turns')
+      .innerJoin('pr_sessions', (join) =>
+        join
+          .onRef('pr_sessions.id', '=', 'session_turns.session_id')
+          .onRef('pr_sessions.org_id', '=', 'session_turns.org_id'),
+      )
+      .innerJoin('repositories', (join) =>
+        join
+          .onRef('repositories.id', '=', 'pr_sessions.repository_id')
+          .onRef('repositories.org_id', '=', 'pr_sessions.org_id'),
+      )
+      .select('repositories.language as language')
+      .where('session_turns.id', '=', turn.turnId)
+      .executeTakeFirst();
+    return { inputCapTokens: cap, repoLanguage: language?.language ?? null };
   };
 }

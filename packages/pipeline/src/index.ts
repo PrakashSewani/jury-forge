@@ -9,6 +9,13 @@ export {
 } from './fetch/fetch-step.ts';
 export { CONFIG_MAX_BYTES, type ConfigResult, parseRepoConfig } from './fetch/repo-config.ts';
 export {
+  createPlanStep,
+  PLAN_STEP,
+  type PlanBudget,
+  type PlanStepDeps,
+  PROMPT_OVERHEAD_TOKENS,
+} from './plan/plan-step.ts';
+export {
   type RunTurnOptions,
   runTurn,
   type StepContext,

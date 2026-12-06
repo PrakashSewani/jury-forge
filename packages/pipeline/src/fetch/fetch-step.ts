@@ -10,7 +10,7 @@
 // so a retried turn reads it back instead of fetching again.
 
 import {
-  type DiffSink,
+  type DiffStore,
   type ForgeAdapter,
   ForgeError,
   type ForgeRepo,
@@ -46,7 +46,7 @@ export interface FetchTarget {
 
 export interface FetchStepDeps {
   forge: ForgeAdapter;
-  diffs: DiffSink;
+  diffs: DiffStore;
   /** Where the turn's pull request is; null when the session is gone. */
   loadTarget: (turn: StepContext['turn']) => Promise<FetchTarget | null>;
 }

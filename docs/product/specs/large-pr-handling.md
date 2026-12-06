@@ -93,6 +93,24 @@ Edge cases:
 - [ ] Fitting is deterministic: the same diff and budget produce the same manifest (a property test).
 - [ ] A provider error mid-run marks the remaining files `skipped: provider_error` and offers a retry.
 
+*As built (WP 1-30, 2026-12-07):* `splitDiff`, `planReview`, `coverageOf`, `coverageLine`, and `cleanWording` (`domain`, pure) and the `plan`
+turn step (`packages/pipeline`). **Classification (in this order):** a secret-bearing path (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `.npmrc`,
+`credentials*`, a Terraform state file) is `excluded: never_quote`, even when it is the old name of a rename; a binary file is `excluded: binary`; a
+rename with no content change is `excluded: rename_only` and is not counted as unreviewed risk; a lock file, a minified or generated file, a path under
+`node_modules/`, `vendor/`, `dist/`, `build/`, or `generated/`, or a patch whose first lines say it is generated is `excluded: generated/lockfile`.
+**Fitting:** the reviewable files are ordered by language (the repository's own first, then the pull request's by file count, code before
+configuration before documentation), then additions before deletion-only files, then the **largest patch first**, then the path; each patch is read if
+it fits what remains of the budget, else it is `summarised` (a one-line path and stats entry, from an allowance of 10 % of the budget up to 2,000
+tokens) or `skipped`, both with `over_budget`. **The budget** is the smallest input cap among the turn's reviewers (the smaller of 70 % of the model's
+context window and 100,000 tokens, 32,000 when unknown: Q-031) less 3,000 tokens for the fixed prompt and the instruction files' tokens. **Every changed
+file is in the manifest exactly once**, in a fixed order, so the same diff and budget give the same manifest in any input order (property tests). A path
+a diff names twice is merged, never lost. **Wording:** `coverageLine` is "Reviewed all N reviewable changed files." or "Partial coverage: reviewed R of N
+changed files; U not reviewed (see the list)." (first line of a partial review), and `cleanWording` is the only function that decides whether a result
+with no findings may say "no issues found": it may only when every reviewable file was reviewed, says "no issues in the reviewed files" for a partial
+review, and `nothing_reviewed` when nothing was read; the publish step (WP 1-34) uses it. A diff the host would not give whole, one over the 2 MiB
+artefact cap, or a stored diff that has expired is listed `skipped: diff_unavailable` (or, with no file list at all, the count of files it could not
+read) and is never reviewable.
+
 ## Metrics
 
 % reviews with partial coverage, continuation rate for proposed chunks, authors' "wrongly assumed

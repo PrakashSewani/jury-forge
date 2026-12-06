@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-28a merged; WP 1-29 written; 1-30 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-29 merged; WP 1-30 written; 1-31 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/fetch-instructions` (WP 1-29); it lands in `dev` through its pull request.
+**Branch:** `feat/plan-coverage` (WP 1-30); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 32 of 51 work packages are done after this PR; 19 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 33 of 51 work packages are done after this PR; 18 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-30, plan: fitting and coverage**: the exclusion list (lock files, generated code, vendored paths), language
-priority, additions before deletions, token-aware fitting against the model's input cap (Q-031), the coverage manifest, and the first-line
-partial note, so that nothing is silently dropped from a large pull request. It reads the `fetch` step's output: the stored diff, the changed
-paths, and the file count for a diff the host would not give whole. Then 1-31 (prompt builder), 1-32 (juror), 1-33 (ground and fingerprint),
-and 1-34 (publish), which is where the turn first gets its job.
+**Next action:** **WP 1-31, the prompt builder**: the prompt files (technical-approach §16), a fixed cache-friendly order, the
+diff patches of the `plan` step's reviewed files in its order, untrusted content in **nonce-delimited blocks** (the diff, the pull
+request's title and description, a comment), the base-commit instruction files trust-labelled as instructions (`applyTo` matched per
+hunk here), a hash recorded for each prompt, and redaction before anything leaves. Its exit: the injection corpus v0 does not change
+the output. Then 1-32 (the juror), 1-33 (ground and fingerprint), and 1-34 (publish, where the turn first gets its job).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +41,16 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-30 plan: fitting and coverage)
+
+- **Built:** `splitDiff`, `planReview`, `coverageOf`, `coverageLine`, `cleanWording`, `unavailablePlan` (`domain`, pure); the `plan` turn
+  step (`packages/pipeline`): from the `fetch` output and the model's input cap it records a coverage manifest in which every changed file
+  appears once, the order to read, the partial note, and the clean wording; `DiffStore` (the diff port gains `get`); `budgetLoaderFor`
+  (`apps/server`: the smallest input cap among the turn's reviewers, and the repository's language).
+- **Not yet:** the prompt that reads the reviewed files in order (WP 1-31); the `coverage_manifests` row and the published coverage line
+  (WP 1-34); a job that runs the steps.
+- **Open question:** Q-065.
 
 ### Landed this session (2026-12-06, WP 1-29 fetch and instructions)
 
@@ -1267,6 +1277,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-30 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (300 modules, 0 violations), licences, 1278 unit
+  tests, and 319 integration tests (41 files). (A first run failed on a lint rule in my test: fixed.)
+- Unit: `splitDiff` (status, counts, renames, binary, a `+++`-looking line inside a hunk, every line in exactly one patch, never throws);
+  the never-quote and generated lists (including near misses that are read); `planReview` (a small change whole; policy exclusions with their
+  reasons and not counted as unreviewed; a generated marker; a secret even when renamed; the repository's language first, additions before
+  deletion-only files, the largest patch first; a large change partial, with its first line; one giant patch summarised and not dropped; a
+  budget of nothing reads nothing and drops nothing; a path named twice merged); **the large-PR corpus as properties over random patches,
+  paths, and budgets: every changed path is in the manifest exactly once with a reason unless read, nothing over the budget is read,
+  excluded files are never read, the same input gives the same manifest in any order, and "no issues found" is never the wording while a
+  reviewable file is summarised or skipped.** The plan step (10): the budget less the prompt and instruction files, the partial note, the
+  three unreadable-diff cases, the repository language, and the failures.
+- Integration (PostgreSQL 17, the real adapter, the fake GitHub, the real turn runner): fetch then plan on a small pull request (complete
+  manifest, budget 97,000); a forty-file pull request with a lock file and a `.env` against a 5,000-token window (every file named as not
+  read, none clean) and a 12,000-token window (partial, 42 entries in the manifest, the two excluded, the first line naming partial coverage);
+  a retried turn plans nothing again. Breaking the clean wording (ignoring partial coverage) and the planner (dropping a file that does not
+  fit) each failed the properties and tests that should catch them; restored.
+- **Not verified:** a real model's context window through the catalogue; a real large pull request (Q-058); the CI `image` job for this PR.
 
 **WP 1-29 locally:**
 

@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-30 is written** (WP 1-29 merged in PR #42).
+- **Built:** the diff splitter, the planner, the coverage wording, and the `plan` step.
+- **The exit:** the large-PR corpus: every changed file is in the manifest once; partial coverage is said in the first line and is never a
+  clean result; the plan is deterministic.
+- **Carried forward:** WP 1-31 reads `plan.order` and the stored diff's patches for the prompt; WP 1-34 uses `cleanWording` and `coverage_line`
+  in the review's first line and the Check Run title, and writes `coverage_manifests`; WP 1-32 must not run the juror when `plan.reviewable`
+  is false.
+
 **Progress (2026-12-06): WP 1-29 is written** (WP 1-28 and 1-28a merged in PR #41).
 - **Built:** the `fetch` step, the instruction-file and config rules, and the forge's directory listing.
 - **The exit:** a pull request that changes the instruction files is flagged; edits at the head are ignored (the rules are read from the base commit
