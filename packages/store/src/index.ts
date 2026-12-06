@@ -231,3 +231,9 @@ export {
   setInstallationStatus,
   upsertRepositories,
 } from './webhooks.ts';
+export {
+  readWriteGate,
+  WriteGateError,
+  type WriteGateOptions,
+  writeGateFor,
+} from './write-gate.ts';

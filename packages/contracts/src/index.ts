@@ -26,6 +26,7 @@ export {
   type ReviewInput,
   type ReviewThread,
   type ThreadComment,
+  type WriteGate,
 } from './forge.ts';
 export type {
   CronTick,

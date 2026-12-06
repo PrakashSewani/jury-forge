@@ -294,3 +294,41 @@ describe('a pull request from a fork', () => {
     });
   });
 });
+
+describe('publishing a review once (WP 1-25)', () => {
+  it('posts nothing more when the review is already there, as after a crash', async () => {
+    const { publishReviewOnce } = await import('../publish.ts');
+    api.addPull({ number: 7, headSha: SHA });
+    const { forge } = adapter();
+    const input = {
+      headSha: SHA,
+      body: 'One thing.',
+      comments: [{ path: 'src/orders.ts', line: 1, body: 'Look.' }],
+      externalId: 'turn-9',
+    };
+    // The first attempt posts, then the worker dies before it can record the review.
+    await forge.createReview({ repo, number: 7 }, input);
+    expect(api.reviews).toHaveLength(1);
+    // The retry asks first, finds it, and posts nothing.
+    const retry = await publishReviewOnce(forge, { repo, number: 7 }, input);
+    expect(retry.alreadyPublished).toBe(true);
+    expect(retry.review.commentIds).toHaveLength(1);
+    expect(api.reviews).toHaveLength(1);
+    expect(api.comments).toHaveLength(1);
+  });
+
+  it('posts once on the first attempt, and a second call finds that one', async () => {
+    const { publishReviewOnce } = await import('../publish.ts');
+    api.addPull({ number: 7, headSha: SHA });
+    const { forge } = adapter();
+    const input = { headSha: SHA, body: 'b', comments: [], externalId: 'turn-10' };
+    const first = await publishReviewOnce(forge, { repo, number: 7 }, input);
+    const second = await publishReviewOnce(forge, { repo, number: 7 }, input);
+    expect(first.alreadyPublished).toBe(false);
+    expect(second).toMatchObject({ alreadyPublished: true, review: { id: first.review.id } });
+    expect(api.reviews).toHaveLength(1);
+    await expect(
+      publishReviewOnce(forge, { repo, number: 7 }, { ...input, externalId: '' }),
+    ).rejects.toThrow(RangeError);
+  });
+});

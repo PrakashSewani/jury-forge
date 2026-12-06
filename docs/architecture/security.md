@@ -389,6 +389,11 @@ A single egress policy module decides whether a request may leave:
 - Per-tenant policy for local-only mode (no external providers).
 - Every blocked request is logged (without secrets) and audited when it matters.
 
+*As built (WP 1-25):* writes to GitHub are paced (one mutation a second for each installation, a hold-off after
+a limit) so a burst of reviews cannot trip GitHub's secondary limits and get the App throttled or
+suspended. The gate is a table, so the rule holds across workers; a rate-limit answer is turned into a
+`rate_limited` error with seconds, and GitHub's message is not kept (T-08 and the log rules apply).
+
 *As built (WP 1-18):* technical-approach §3.11 describes the module (`packages/gateway/src/egress/`).
 A blocked request raises `EgressRefusal` with a reason (`not_allowlisted`, `scheme_not_allowed`,
 `credentials_in_url`, `address_not_allowed`, `address_changed`, `dns_error`, `dns_empty`,

@@ -123,3 +123,9 @@ export {
   WEBHOOK_MAX_AGE_MS,
   type WebhookIntent,
 } from './webhook.ts';
+export {
+  MAX_BACKOFF_SECONDS,
+  MIN_WRITE_INTERVAL_MS,
+  SECONDARY_BACKOFF_BASE_SECONDS,
+  writeBackoffSeconds,
+} from './write-backoff.ts';

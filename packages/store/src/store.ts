@@ -38,6 +38,7 @@ export const TENANT_TABLES = [
   'coverage_manifests',
   'finding_feedback',
   'finding_fingerprints',
+  'installation_write_gates',
   'installations',
   'instance_settings',
   'message_versions',

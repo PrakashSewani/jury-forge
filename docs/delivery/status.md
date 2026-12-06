@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 merged; WP 1-24 written; 1-25 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 and 1-24 merged; WP 1-25 written; 1-26 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/forge-adapter` (WP 1-24); it lands in `dev` through its pull request.
+**Branch:** `feat/write-queue` (WP 1-25); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 25 of 51 work packages are done after this PR; 26 remain.**
+**Phase 1b: 26 of 51 work packages are done after this PR; 25 remain.**
 
-**Next action:** **WP 1-25, the write queue** (M1.4): `publish.github`, one queue per installation, at most
-one mutation a second, `Retry-After` and secondary-limit backoff, and `external_id` idempotency (a publish
-that crashed after posting must not post twice: the adapter's `findReviewByExternalId` is its tool). Then
-1-26 (the safety core), 1-26a (router, bindings, fallback), 1-27 (Check Run), 1-28 and 1-28a (crons).
+**Next action:** **WP 1-26, the ADR-0024 safety core**: trigger authorisation (`author_association`),
+self-detection by App id, bot and fork skip, per-thread, per-session, and per-user turn budgets, and the
+hand-off message; its exit is the abuse corpus (a non-collaborator, a bot, the App itself, and a fork start
+no turn). Then 1-26a (router, bindings, fallback), 1-27 (Check Run), 1-28 and 1-28a (crons).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +40,18 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-25 write queue)
+
+- **Built:** `installation_write_gates` (migration 0014) and the store's `writeGateFor` (a slot in one
+  statement on the database's clock; a hold-off after a limit; a run of limits that ends with a success);
+  `writeBackoffSeconds` (`domain`); `createPacedForge` (`forge`: every mutation takes a slot, a limit is
+  reported to the gate and the call fails with the gate's seconds); `publishReviewOnce` (`forge`: ask for
+  our id before posting); `publish.github` (`apps/server/src/publish-job.ts`: serial key
+  `install:<id>:writes`, put back with `runAt` on a limit, capped at 20).
+- **Not yet wired:** the worker does not register `publish.github` until the pipeline's publish step
+  exists (WP 1-31); the job module and its tests are what this PR delivers.
+- **Open question:** Q-059 (the numbers I chose).
 
 ### Landed this session (2026-12-06, WP 1-24 forge adapter)
 
@@ -1198,6 +1210,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-25 locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (260 modules, 0 violations), licences, 1085 unit
+  tests, and 249 integration tests (34 files). A first run failed on the schema test (the new table had no
+  direct `org_id` reference to `orgs` and was not in the seed list: fixed) and on my own gate test, which
+  compared waits measured at different moments (now bounded by the burst's elapsed time).
+- Unit: the backoff rule with a property test (never below what GitHub said, never shrinking on a repeat,
+  never over an hour); the paced adapter (reads skip the gate, all seven mutations take a slot and report,
+  a long wait fails as `rate_limited` without posting, a limit is reported and the gate's seconds replace
+  GitHub's, an abort ends a wait). Breaking `publishReviewOnce` on purpose (skipping its look-up) failed
+  both publish tests; restored.
+- Integration (PostgreSQL 17): the gate gives the first write now and each next one a second later; forty
+  simultaneous writers get forty slots at least 0.9 s apart; installations are apart; a limit holds writes
+  off and doubles on a repeat; two limits at once are counted once each; another org's installation is
+  refused. The job: **publish, die, retry gives one review and one comment**; one installation's jobs
+  never overlap and are a second or more apart while another installation is not held up; a 403 with
+  `Retry-After: 2` puts the job back and the post goes out at least 1.9 s later, ending the run of limits;
+  at the cap nothing is re-enqueued.
+- **Not verified:** GitHub's real secondary-limit behaviour (Q-058, Q-059); the CI `image` job for this PR.
 
 **WP 1-24 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

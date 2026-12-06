@@ -629,6 +629,15 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-25 is written** (WP 1-24 merged in PR #36).
+- **Built:** the durable write gate (migration 0014, `store`); `writeBackoffSeconds` (`domain`); the paced
+  adapter and `publishReviewOnce` (`forge`); the `publish.github` job around a pipeline-supplied step
+  (`apps/server`).
+- **The exit:** publish, crash, retry gives one review; jobs for an installation run in order a second
+  apart; a limit puts a job back for the time given.
+- **Carried forward:** WP 1-27 and 1-31 use `createPacedForge` and `publishReviewOnce`; WP 1-31 registers
+  `publish.github` in the worker with its publish step; WP 1-28 reads the gate in `doctor` if useful.
+
 **Progress (2026-12-06): WP 1-24 is written** (WP 1-23 merged in PR #35).
 - **Built:** the `ForgeAdapter` port; the GitHub implementation, tokens, and error mapping
   (`packages/forge`); the instance's adapter (`apps/server`); the fake GitHub API (`testkit`).
