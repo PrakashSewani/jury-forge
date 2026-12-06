@@ -81,6 +81,13 @@ export {
   selectInstructions,
 } from './instructions.ts';
 export {
+  type AnswerDecision,
+  type AnswerFacts,
+  bodyHash,
+  decideAnswer,
+  mentionsApp,
+} from './message-versions.ts';
+export {
   INPUT_CONTEXT_SHARE,
   inputTokenCap,
   MAX_INPUT_TOKENS_PER_CALL,
@@ -228,6 +235,7 @@ export {
 export { createTokenBucket, type TokenBucket, takeToken } from './token-bucket.ts';
 export {
   eventTime,
+  INBOUND_COMMENT_MAX_CHARS,
   type IntentKind,
   intentLabel,
   intentOf,

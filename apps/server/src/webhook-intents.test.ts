@@ -191,10 +191,10 @@ describe('replies', () => {
       'ignored:comment_on_issue',
     ],
     [
-      'an edited comment',
+      'a deleted comment',
       'issue_comment',
-      p.issueComment({ action: 'edited' }),
-      'ignored:issue_comment_edited',
+      p.issueComment({ action: 'deleted' }),
+      'ignored:issue_comment_deleted',
     ],
     [
       'a deleted review comment',
@@ -395,5 +395,52 @@ describe('the facts the safety core reads (WP 1-26)', () => {
       sender: { id: 'not-a-number' },
     });
     expect(intentOf('pull_request', payload)).toMatchObject({ sender: { id: null } });
+  });
+});
+
+describe('comments as versions (WP 1-35)', () => {
+  it('carries the text, whether it is an edit, and the comment a review comment replies to', () => {
+    expect(intentOf('issue_comment', p.issueComment({ body: 'First words.' }))).toMatchObject({
+      kind: 'reply',
+      body: 'First words.',
+      edited: false,
+      inReplyToId: null,
+      commentId: 555,
+    });
+    expect(
+      intentOf('issue_comment', p.issueComment({ action: 'edited', body: 'Changed words.' })),
+    ).toMatchObject({ kind: 'reply', body: 'Changed words.', edited: true });
+    expect(
+      intentOf(
+        'pull_request_review_comment',
+        p.reviewComment({ action: 'edited', inReplyTo: 4001 }),
+      ),
+    ).toMatchObject({ kind: 'reply', edited: true, inReplyToId: 4001, body: 'This is wrong.' });
+    expect(intentOf('pull_request_review_comment', p.reviewComment())).toMatchObject({
+      edited: false,
+      inReplyToId: null,
+    });
+    expect(
+      intentOf('pull_request_review', p.review({ action: 'edited', body: 'Reworded.' })),
+    ).toMatchObject({ kind: 'reply', edited: true, body: 'Reworded.' });
+  });
+  it('keeps at most the first 20,000 characters, and nothing for a body that is not text', () => {
+    const long = intentOf('issue_comment', p.issueComment({ body: 'x'.repeat(50_000) })) as {
+      body: string;
+    };
+    expect(long.body).toHaveLength(20_000);
+    const payload = p.issueComment();
+    (payload.comment as Record<string, unknown>)['body'] = { not: 'text' };
+    expect(intentOf('issue_comment', payload)).toMatchObject({ kind: 'reply', body: null });
+  });
+  it('still ignores a comment deleted, and an edit of something that is not a comment on a pull request', () => {
+    expect(
+      intentLabel(intentOf('pull_request_review_comment', p.reviewComment({ action: 'deleted' }))),
+    ).toBe('ignored:pull_request_review_comment_deleted');
+    expect(
+      intentLabel(
+        intentOf('issue_comment', p.issueComment({ action: 'edited', onPullRequest: false })),
+      ),
+    ).toBe('ignored:comment_on_issue');
   });
 });

@@ -29,6 +29,7 @@ import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
 import { createModelGateway } from './model-gateway.ts';
+import { observeReply } from './observe-reply.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { RECONCILER_CRON, RECONCILER_TASK, reconcileLabels } from './reconciler.ts';
 import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts';
@@ -134,7 +135,19 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     },
     () => instanceOrgId(store),
   );
-  queue.onJob(INGEST_TASK, ingestJobHandler({ store, onIntent: listener, log }));
+  queue.onJob(
+    INGEST_TASK,
+    ingestJobHandler({
+      store,
+      // Every comment on a reviewed pull request is kept as context, then the safety core decides what it may start.
+      onIntent: async (intent, delivery) => {
+        if (intent.kind === 'reply')
+          await observeReply({ store }, await instanceOrgId(store), intent);
+        await listener(intent, delivery);
+      },
+      log,
+    }),
+  );
   // The review itself: the six steps of a turn (WP 1-34).
   queue.onJob(
     TURN_TASK,

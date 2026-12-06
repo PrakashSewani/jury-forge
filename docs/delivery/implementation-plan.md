@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-35 is written** (WP 1-34 merged in PR #47, which completed M1.5).
+- **Built:** comment versions: the intent carries text and edits, the store keeps each body as a version, the answer rule, and the worker keeps every comment on a reviewed pull request.
+- **The exit:** an edit after the read creates a new version, and the version a turn read is kept as it was.
+- **Carried forward:** WP 1-36 reads `decideForVersion` and calls `markVersionAnswered`; it creates the thread rows for a person's own inline comments.
+
 **Progress (2026-12-07): WP 1-34 is written, which completes M1.5** (WP 1-33 merged in PR #46).
 - **Built:** the review's text and volume rules, the `publish` step, the recorder, and the `turn.run` job that runs all six steps.
 - **The exit:** a review request runs end to end against the fake GitHub and is idempotent on a retry; **a real review on a test repository is the owner's to run** (Q-058).

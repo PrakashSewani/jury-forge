@@ -137,13 +137,16 @@ export function issueComment(
   };
 }
 
-export function reviewComment(over: { association?: string; action?: string } = {}) {
+export function reviewComment(
+  over: { association?: string; action?: string; inReplyTo?: number; body?: string } = {},
+) {
   return {
     action: over.action ?? 'created',
     pull_request: pullRequest(),
     comment: {
       id: 556,
-      body: 'This is wrong.',
+      body: over.body ?? 'This is wrong.',
+      ...(over.inReplyTo === undefined ? {} : { in_reply_to_id: over.inReplyTo }),
       path: 'src/a.ts',
       line: 3,
       author_association: over.association ?? 'COLLABORATOR',

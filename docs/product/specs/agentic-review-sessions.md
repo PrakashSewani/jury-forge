@@ -234,6 +234,17 @@ a comment came through. The worker evaluates every review request. A reply is ev
 once the reply turn (WP 1-36) knows the thread and whether the comment mentions the product, because the
 webhook alone cannot say. Security.md T-05, T-10, and T-11 hold the rules.
 
+*As built (WP 1-35, 2026-12-07):* **comments are versions** (ADR-0024 section 3). The `reply` intent now carries the comment's text (capped at 20,000 characters), the
+comment it replies to, and whether the delivery is an **edit** (an `edited` comment, review comment, or review is a reply with `edited: true`, no longer ignored). The worker
+keeps every comment on a pull request that has a session as context, **whoever wrote it** (a stranger's comment is stored and never a turn: that is the safety core's call,
+made separately), before the safety core looks at it: `session_messages` (role `agent` for the App's own comments, found by its login or the App it was made through;
+`user` for everyone else's) and `message_versions` (one row for each body the comment has had, identified by `sha256` of the body exactly as sent). A redelivery or a return to
+words it had before is not a new version; an edit is, and the older versions stay. A reply is put in the thread of the finding whose inline comment it replies to. A turn marks the
+version it read with `markVersionAnswered` (once: the first answer stays, with an audit row), so the version a turn answered is never the later one. `decideAnswer` is the rule:
+an answered version is never answered again; a first version is answered when the trigger rules allow a turn; **an edit is answered again only if it mentions `@<app slug>` (a
+whole word) or the thread is still waiting** (no agent message in it came after the comment). The reply turn that uses all this is WP 1-36. A comment on a pull request no review
+has made a session for is not kept.
+
 ## 4. The agent turn
 
 A turn is a bounded unit of work. It is durable, retryable, and idempotent.
