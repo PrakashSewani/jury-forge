@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-30 merged; WP 1-31 written; 1-32 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-31 merged; WP 1-32 written; 1-33 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,17 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/prompt-builder` (WP 1-31); it lands in `dev` through its pull request.
+**Branch:** `feat/juror-step` (WP 1-32); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 34 of 51 work packages are done after this PR; 17 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 35 of 51 work packages are done after this PR; 16 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-32, the juror step (one reviewer)**: the built-in Correctness juror calls the model through the gateway with
-the prompt builder's request (rebuilt with its own nonce and checked against the `prompt` step's recorded hash), with the strict output schema
-(`juror-output@1`, severity per ADR-0032, evidence required, unknown fields rejected), per-turn caps, and the stub model for CI. It must not
-run when the plan says nothing is reviewable. Then 1-33 (ground and fingerprint) and 1-34 (publish, where the turn first gets its job).
+**Next action:** **WP 1-33, ground and fingerprint**: code checks each proposed finding against the commit (the file and line are in the
+diff at the head SHA, the evidence matches the code, normalised), computes the `anchor_hash` and the fingerprint (ADR-0024 §4:
+`sha256(repo_id, rule_category, normalised_path, anchor_hash)`), and suppresses a finding already resolved `wrong` or `won't fix` on this pull
+request. A finding that does not ground is dropped with a recorded reason, never posted. Its exit: fingerprints are stable under whitespace
+changes (a property test). Then 1-34 (publish: a single review with inline comments, the coverage line, the Check Run's completion, and the first
+time the turn gets its job).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +42,14 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-32 juror step)
+
+- **Built:** `JurorOutputSchema` (`contracts`: strict, severity per ADR-0032, evidence required, sizes capped, at most 30 findings); the `juror` step
+  (`packages/pipeline`): rebuilds the prompt and checks its hash against the `prompt` step's, never sends a review of nothing, calls the gateway with the
+  Q-031 caps, and records the numbered findings, model, usage, redactions, and artefact ids; the reviewer loader now carries the provider model.
+- **Not yet:** grounding (WP 1-33); publishing and the job that runs the steps (WP 1-34); a real model run.
+- **Open question:** Q-067.
 
 ### Landed this session (2026-12-07, WP 1-31 prompt builder)
 
@@ -1285,6 +1295,22 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-32 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (311 modules, 0 violations), licences, 1333 unit
+  tests, and 325 integration tests (41 files). (A first run failed on lint and on an undeclared test dependency: fixed.)
+- Unit: the output schema (a finding with evidence, a range, and a suggestion; unknown fields rejected at both levels and in a suggestion; no evidence, no
+  finding; exactly the four severities and no mapping; every size and the count capped; whole lines in order and a confidence from 0 to 1; never throws on
+  anything); the step (the prompt it recorded sent with the strict schema, the caps, the signal, and the timeout; numbered findings and the recorded model,
+  usage, redactions, and artefacts; an empty answer kept; a review of nothing never sent; a moved plan or diff not sent; no reviewer, and the gateway's
+  failures passed through; a bad answer rejected before it is a step output).
+- Integration (PostgreSQL 17, the real gateway and AI SDK, the egress rule, the sealed key, redaction, and the artefact table; a scripted provider on
+  loopback): the provider receives the trusted system message and the diff in its nonce-delimited block, and the step returns the findings validated; a
+  clean answer; **a GitHub token in the diff is withheld from the request and absent from the output**; an unknown field or no evidence is a terminal failure;
+  a 429 is transient and a 401 terminal, neither carrying the provider's text or the key. **Dropping the prompt-hash check and loosening the schema to accept
+  unknown fields each failed the right tests**; restored.
+- **Not verified:** a real model's answer to this prompt ("a real PR gets findings" needs a provider key and a test repository); the labelled eval set (WP 1-44).
 
 **WP 1-31 locally (2026-12-07):**
 

@@ -140,15 +140,20 @@ export function reviewerLoaderFor(
           .onRef('reviewers.id', '=', 'reviewer_versions.reviewer_id')
           .onRef('reviewers.org_id', '=', 'reviewer_versions.org_id'),
       )
-      .select(['reviewers.role as role', 'reviewer_versions.instructions as instructions'])
+      .select([
+        'reviewers.role as role',
+        'reviewer_versions.instructions as instructions',
+        'reviewer_versions.provider_model_id as provider_model_id',
+      ])
       .where('reviewer_versions.id', '=', first.version_id)
       .executeTakeFirst();
     const caps = await budget(turn);
-    if (version === undefined || caps === null) return null;
+    if (version === undefined || caps === null || version.provider_model_id === null) return null;
     return {
       role: version.role,
       slug: first.slug,
       versionId: first.version_id,
+      providerModelId: version.provider_model_id,
       operatorNotes: version.instructions,
       inputCapTokens: caps.inputCapTokens,
     };

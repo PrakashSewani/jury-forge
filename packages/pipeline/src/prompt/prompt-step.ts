@@ -17,6 +17,8 @@ export interface PromptReviewer {
   role: string;
   slug: string;
   versionId: string;
+  /** The `provider_models` row the reviewer's version is bound to. */
+  providerModelId: string;
   /** The operator's own notes on this reviewer version: trusted configuration. */
   operatorNotes: string | null;
   /** The input cap of this reviewer's model (Q-031). */

@@ -282,6 +282,12 @@ unchanged, the blocks are exactly the ones given, the nonce appears only where t
 stub model cannot show that a real model resists an instruction; the model-facing half is the eval harness (WP 1-44) and the v1 corpus (WP 2-31).
 Breaking the nonce escape, the block-syntax escape, and the keeping of untrusted text out of the system message each failed the tests.
 
+*As built (WP 1-32, T-01):* a juror's answer is untrusted output: it is parsed against one strict schema (unknown fields rejected, sizes capped, the
+severity a fixed enum, evidence required) before it is a step output, and the request that produced it leaves only after the redaction the gateway
+applies (a test puts a GitHub token in a diff and checks the provider's request does not contain it and the step's output does not either). The step
+refuses to send a prompt that differs from the one planned. A rate limit is a transient failure and a refused key a terminal one, neither carrying the
+provider's text or the key.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

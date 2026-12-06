@@ -9,6 +9,13 @@ export {
 } from './fetch/fetch-step.ts';
 export { CONFIG_MAX_BYTES, type ConfigResult, parseRepoConfig } from './fetch/repo-config.ts';
 export {
+  createJurorStep,
+  JUROR_MAX_OUTPUT_TOKENS,
+  JUROR_STEP,
+  JUROR_TIMEOUT_MS,
+  type JurorStepDeps,
+} from './juror/juror-step.ts';
+export {
   createPlanStep,
   PLAN_STEP,
   type PlanBudget,
