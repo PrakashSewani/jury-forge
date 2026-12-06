@@ -298,7 +298,7 @@ hashed (technical-approach §3.9). The full v1 environment list is in
 ### The bundle as built (WP 1-13, 2026-11-28)
 
 The files are [`deploy/compose.yaml`](../../deploy/compose.yaml), [`deploy/Caddyfile`](../../deploy/Caddyfile),
-[`deploy/.env.example`](../../deploy/.env.example), and [`deploy/init-secrets.sh`](../../deploy/init-secrets.sh).
+[`deploy/.env.example`](../../deploy/.env.example), and the host CLI [`deploy/jury-forge`](../../deploy/jury-forge).
 [`scripts/compose-smoke-test.sh`](../../scripts/compose-smoke-test.sh) is the exit check, and CI runs
 it on fresh amd64 and arm64 runner VMs. Where they differ from the illustrative shape above:
 
@@ -315,9 +315,13 @@ it on fresh amd64 and arm64 runner VMs. Where they differ from the illustrative 
     Alpine image).
   - *WP 1-15a:* `master_key` too, owned by 65532 and given only to `app` and `worker` (`migrate`
     never reads it). It is one line, 32 random bytes in base64.
-  - `init-secrets.sh` creates them as root. It refuses to overwrite and prints fingerprints only,
-    plus the master key's id (`k1-…`, the same id the app records). `jury-forge init` (WP 1-17)
-    replaces it.
+  - `jury-forge init` (WP 1-17a; it replaced `init-secrets.sh`) creates them as root, and `.env`
+    for the person who ran `sudo`. It refuses to overwrite secrets and prints fingerprints only,
+    plus the master key's id (`k1-…`, the same id the app records). `--freeze-origin <host>` writes
+    `PUBLIC_URL`. `--origin-hint` (operations.md §2) is not built: the server has no hint to read.
+  - The host CLI is one bash script that runs from the bundle's directory. The setup token is read
+    from the terminal or stdin and sent in a request body, never an argument. `doctor` checks what
+    the host can see; the in-image checks are WP 1-17b.
   - **Limitation:** a Docker daemon with user-namespace remapping or in rootless mode shifts those
     uids, so the files are unreadable there. It is not supported until `init` handles it.
 - **Users:**

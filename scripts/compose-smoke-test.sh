@@ -36,9 +36,9 @@ trap cleanup EXIT
 
 mkdir -p "$work/deploy"
 cp "$repo/deploy/compose.yaml" "$repo/deploy/compose.front.yaml" "$repo/deploy/Caddyfile" \
-  "$repo/deploy/Caddyfile.front" "$repo/deploy/init-secrets.sh" "$work/deploy/"
-cp "$repo/deploy/.env.example" "$work/deploy/.env"
-sudo "$work/deploy/init-secrets.sh"
+  "$repo/deploy/Caddyfile.front" "$repo/deploy/jury-forge" "$repo/deploy/.env.example" "$work/deploy/"
+# `jury-forge init` (WP 1-17a) writes .env and the secret files.
+sudo "$work/deploy/jury-forge" init
 test "$(sudo stat -c '%u %a' "$work/deploy/secrets/database_url")" = '65532 400' ||
   fail 'database_url is not 65532 0400'
 test "$(sudo stat -c '%u %a' "$work/deploy/secrets/db_password")" = '70 400' ||
@@ -46,7 +46,7 @@ test "$(sudo stat -c '%u %a' "$work/deploy/secrets/db_password")" = '70 400' ||
 test "$(sudo stat -c '%u %a' "$work/deploy/secrets/master_key")" = '65532 400' ||
   fail 'master_key is not 65532 0400'
 master_key=$(sudo cat "$work/deploy/secrets/master_key")
-sudo "$work/deploy/init-secrets.sh" 2> /dev/null && fail 'init-secrets overwrote existing secrets'
+sudo "$work/deploy/jury-forge" init 2> /dev/null && fail 'jury-forge init overwrote existing secrets'
 
 echo '== up (first start)'
 compose up --detach --wait --wait-timeout 180 --no-build
@@ -55,6 +55,12 @@ compose logs --no-color --no-log-prefix migrate | grep -Eq 'migrate: [1-9][0-9]*
   fail 'the first migrate applied nothing'
 test "$(docker inspect "${project}-migrate-1" --format '{{.State.ExitCode}}')" = 0 ||
   fail 'migrate did not exit 0'
+
+# The host CLI's doctor (WP 1-17a) passes on the healthy stack: as root, so it can read the secrets
+# (warnings are allowed; a failure is not). The project name is the smoke test's own.
+echo '== jury-forge doctor'
+sudo env COMPOSE_PROJECT_NAME="$project" "$work/deploy/jury-forge" doctor ||
+  fail 'jury-forge doctor failed on a healthy stack'
 
 echo '== hardening'
 for service in migrate app worker postgres caddy; do

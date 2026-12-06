@@ -3,7 +3,7 @@
 The self-hosted stack: `caddy`, `migrate` (one-shot), `app`, `worker`, and `postgres`
 ([`docs/architecture/deployment.md`](../docs/architecture/deployment.md) §3).
 
-**Status: M1.2, through WP 1-16c.** Setup runs on the loopback listener from the setup token to
+**Status: M1.2, through WP 1-17a.** Setup runs on the loopback listener from the setup token to
 the origin, the GitHub App, and the owner claim; the owner then picks the installation and runs the
 webhook self-test at `https://<origin>/`. Providers and reviews arrive with M1.3 and later. Until an
 origin is set, `:443` issues no certificate.
@@ -22,19 +22,31 @@ From a checkout of the repository:
 
 ```sh
 cd deploy
-cp .env.example .env
-sudo ./init-secrets.sh      # database_url and master_key (uid 65532), db_password (uid 70); 0400
+sudo ./jury-forge init      # .env, and the secrets: database_url and master_key (uid 65532), db_password (uid 70); 0400
 docker compose up -d --wait # builds jury-forge:local from the checkout the first time
-docker compose ps
-curl -s http://127.0.0.1:8080/healthz
+./jury-forge doctor         # sudo ./jury-forge doctor also checks the secret files
 ```
+
+`jury-forge init --freeze-origin <host>` also freezes the origin (`PUBLIC_URL`) for a pre-provisioned
+install. Then reach setup on host loopback (an SSH tunnel works), or from the host:
+
+```sh
+./jury-forge setup token                  # prints a new setup token (before the owner claim)
+./jury-forge setup domain review.example.com   # prompts for the token; add --front if TLS ends in front
+```
+
+The token is read from the terminal (or from stdin when piped) and sent in a request body, never as
+an argument. `doctor` checks what the host can see (Docker and Compose versions, `.env`, the secret
+files' owners, modes, and the master key's form, the stack, the setup listener and origin state,
+GitHub reachability, the clock, and disk). The checks that need the database or the master key (migrations, queue, key probe, App auth) come
+with WP 1-17b. Run it from this directory; set `COMPOSE_FILE` for the `front` variant.
 
 Back up `secrets/master_key` apart from the database: the stored secrets cannot be opened without
 it, and `app` and `worker` refuse to start with another key (`encryption_key_mismatch`).
 
 The images are built from the checkout until the release pipeline publishes signed images
-(WP 4-05). `init-secrets.sh` refuses to overwrite and prints fingerprints only; `jury-forge init`
-(WP 1-17) replaces it.
+(WP 4-05). `jury-forge init` refuses to overwrite secrets and prints fingerprints only. It replaces
+`init-secrets.sh`.
 
 ## TLS in front (tunnel or load balancer)
 

@@ -41,5 +41,5 @@ playwright-report/
 test-results/
 .harness/
 
-# Compose secret files (deploy/init-secrets.sh)
+# Compose secret files (jury-forge init)
 deploy/secrets/
