@@ -213,6 +213,20 @@ Every prompt is assembled from labelled blocks:
 - The model is told that instructions inside data are a prompt-injection attempt and must be
   reported, not followed.
 
+*As built (WP 1-31, 2026-12-07):* `buildJurorPrompt` (`packages/pipeline/src/prompt/`) builds the request in the fixed order **system, then the
+base commit's instruction files, then the untrusted data**. The system message is only the versioned prompt files (`prompts/trust-rules.md` and
+`prompts/juror-correctness.md`, each with `id`, `version`, `role`, `schema` front matter, read when the pipeline loads) and the operator's own
+notes on the reviewer version (capped at 4,000 characters); a pull request's text is never in it. The instruction files sit in the first part of the
+user message under a delimiter derived from their content, so that prefix is the same for every pull request against one base commit and a
+provider's prompt cache can reuse it; a path-specific file is included only when its `applyTo` matches a file this review reads (the per-hunk
+refinement of ADR-0027). The data (the pull request's number, title capped at 300 characters, description capped at 4,000, author and branches; the
+list of files not read; and each reviewed file's patch in the plan's order) is in `<data nonce="…" kind="…">` blocks with a fresh 128-bit nonce for
+each request. Every occurrence of the nonce in data is replaced, `<data` and `</data` and `<instructions` in data are neutralised, and a file's
+path in an attribute is stripped of quotes, angle brackets, and control characters. The builder reads its own output back and refuses to return a
+prompt whose blocks are not exactly the data it was given (`prompt_self_check`). It records the hash of each prompt file, of the system message,
+of the cacheable prefix, and of the whole request with the nonce normalised (equal for two builds of the same inputs), the token estimate, and the
+blocks. Secrets in the data are redacted at the gateway as the request leaves.
+
 ### Output contract
 
 A strict JSON schema (zod in `contracts`), sent in the structured-output mode the model's capability

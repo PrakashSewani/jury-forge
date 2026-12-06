@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-29 merged; WP 1-30 written; 1-31 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-30 merged; WP 1-31 written; 1-32 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/plan-coverage` (WP 1-30); it lands in `dev` through its pull request.
+**Branch:** `feat/prompt-builder` (WP 1-31); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 33 of 51 work packages are done after this PR; 18 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 34 of 51 work packages are done after this PR; 17 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-31, the prompt builder**: the prompt files (technical-approach §16), a fixed cache-friendly order, the
-diff patches of the `plan` step's reviewed files in its order, untrusted content in **nonce-delimited blocks** (the diff, the pull
-request's title and description, a comment), the base-commit instruction files trust-labelled as instructions (`applyTo` matched per
-hunk here), a hash recorded for each prompt, and redaction before anything leaves. Its exit: the injection corpus v0 does not change
-the output. Then 1-32 (the juror), 1-33 (ground and fingerprint), and 1-34 (publish, where the turn first gets its job).
+**Next action:** **WP 1-32, the juror step (one reviewer)**: the built-in Correctness juror calls the model through the gateway with
+the prompt builder's request (rebuilt with its own nonce and checked against the `prompt` step's recorded hash), with the strict output schema
+(`juror-output@1`, severity per ADR-0032, evidence required, unknown fields rejected), per-turn caps, and the stub model for CI. It must not
+run when the plan says nothing is reviewable. Then 1-33 (ground and fingerprint) and 1-34 (publish, where the turn first gets its job).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +40,15 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-31 prompt builder)
+
+- **Built:** `buildJurorPrompt` and the data-block mechanics (`packages/pipeline/src/prompt/`): system, then the base commit's instructions (a
+  content-derived delimiter, cacheable), then the untrusted data in nonce-delimited blocks, with a self-check and hashes of every part; the prompt
+  files (`prompts/trust-rules.md`, `prompts/juror-correctness.md`) read at load; the `prompt` turn step (assembles, enforces the model's input cap,
+  records the hashes); `assemblePrompt` for the juror step; `reviewerLoaderFor` (`apps/server`); the worker's start check for the prompt files.
+- **Not yet:** the juror step that sends it (WP 1-32); redaction is the gateway's, applied as the request leaves.
+- **Open question:** Q-066.
 
 ### Landed this session (2026-12-07, WP 1-30 plan: fitting and coverage)
 
@@ -1277,6 +1285,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-31 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (307 modules, 0 violations), licences, 1319 unit
+  tests, and 320 integration tests (41 files). (A first run failed on two lint rules in my tests: fixed.)
+- Unit: the prompt files (front matter, id equals name, hashed whole, refused when malformed); the fixed order; path-specific instructions only for a
+  reviewed file; the rules-changed and outside-pull-request statements; operator notes in the system message only and capped; long text cut and
+  recorded; the recorded hashes; equal content hashes across nonces; a stable cacheable prefix across pull requests; **injection corpus v0: sixteen
+  payloads in six places, plus file paths and base-commit rule files, plus a property test over arbitrary text with the real nonce injected,** each
+  proving the system message and prefix are byte-identical to the benign build, the template text is unchanged, the blocks are exactly those given,
+  the nonce appears only where the builder wrote it, and no block boundary survives in data; the block mechanics; the step (the stored outputs, a review
+  of nothing refused, an unknown role refused, a prompt over the cap stopped and never trimmed, the hash a rebuild reproduces).
+- Integration (PostgreSQL 17, the real adapter, the fake GitHub, the real turn runner): fetch, plan, and prompt on a benign and a hostile pull request
+  (hostile title, description, and diff): the system and prefix hashes are equal, only the content hash differs, and a rebuild with another nonce
+  reproduces the recorded content hash with the payload contained. **Breaking the nonce escape, the block-syntax escape, and the keeping of the title
+  out of the system message each failed the corpus.** (My first attempt at the block-syntax break did not apply, because Biome had rewrapped the line;
+  I repeated it, and I restored an untracked file by hand after a `git checkout` could not.)
+- The compiled package loads its prompt files from `dist`; the worker refuses to start without them.
+- **Not verified:** that a real model resists an injected instruction (the eval harness, WP 1-44); the image running with the prompt files (the CI `image`
+  job for this PR will start the worker).
 
 **WP 1-30 locally (2026-12-07):**
 

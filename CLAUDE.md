@@ -66,6 +66,8 @@ runner), `forge` (GitHub adapter, later), `parsing`, `testkit`. `apps/server` ha
 - `queue.int.test.ts` ("fences a live worker…", ADR-0037) timed out once on a loaded CI runner and passed
   on rerun. Rerun once and note it; do not "fix" it blindly.
 - The SDK's own errors carry request and response bodies. Classify by status and class, never by body.
+- The `image (linux/arm64)` job's `doctor` check for `api.github.com` failed on a runner network blip twice (PRs #36 and #43) and
+  passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.
 - Do not change the agent's own permissions or settings (`.claude/settings*.json`) without the owner
   asking for exactly that.
 - Commit and push only when asked. The flow is a branch, a PR into `dev`, every CI job green, then a

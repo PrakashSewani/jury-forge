@@ -122,6 +122,27 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The review could not read the pull request.',
       remedy: 'Request the review again.',
     },
+    prompt_over_cap: {
+      what: 'The change is larger than this model can read once the instructions are included.',
+      remedy: 'Split the pull request, or use a model with a larger context window.',
+    },
+    nothing_to_review: {
+      what: 'There was nothing in this pull request that could be reviewed.',
+      remedy:
+        'Generated, binary, and secret-bearing files are not read. If this is a mistake, open the session to see the list.',
+    },
+    unknown_reviewer_role: {
+      what: 'This reviewer has no prompt this version knows.',
+      remedy: 'Use a built-in reviewer, or update Jury Forge.',
+    },
+    prompt_without_plan: {
+      what: 'The review could not read the pull request.',
+      remedy: 'Request the review again.',
+    },
+    prompt_self_check: {
+      what: 'The review could not safely assemble its request.',
+      remedy: 'Request the review again; if it repeats, report it.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

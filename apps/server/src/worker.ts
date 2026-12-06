@@ -8,6 +8,7 @@
 
 import type { ForgeAdapter } from '@jury-forge/contracts';
 import type { Egress, EgressRule } from '@jury-forge/gateway';
+import { PROMPT_FILES } from '@jury-forge/pipeline';
 import {
   createStore,
   GraphileJobQueue,
@@ -61,6 +62,12 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
   } catch (error) {
     await store.destroy();
     throw error;
+  }
+  // The prompt files are read when the pipeline loads; a build that left them out stops here, not at
+  // the first review (WP 1-31).
+  if (!PROMPT_FILES.has('trust-rules') || !PROMPT_FILES.has('juror-correctness')) {
+    await store.destroy();
+    throw new Error('The built-in prompt files are missing from this build.');
   }
   let onFenced: (poolId: string) => void = () => {};
   const fenced = new Promise<string>((resolve) => {

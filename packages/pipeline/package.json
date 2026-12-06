@@ -9,7 +9,8 @@
     ".": "./src/index.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "prompts"
   ],
   "publishConfig": {
     "exports": {
