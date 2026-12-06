@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-26a is written** (WP 1-26 merged in PR #38).
+- **Built:** the router (`domain`); the router's facts, the budget check, and `setBinding` (`store`); `admitReview`
+  and the worker's `onAdmitted` (`apps/server`).
+- **The exit:** no binding gives the `needs_human_reason` fallback and no turn; an unavailable required reviewer
+  gives no review; the turn's snapshot (or the audit row of a fallback) shows why.
+- **Carried forward:** WP 1-27 enqueues the routed turn and posts `action_required` for the fallbacks; WP 1-41 and
+  1-43 seed the built-in reviewer and bind it from the setup and settings pages.
+
 **Progress (2026-12-06): WP 1-26 is written** (WP 1-25 merged in PR #37).
 - **Built:** the trigger rules and budgets (`domain`); the permission lookup (`forge`); migration 0015 and the
   budget counts (`store`); the evaluator and the worker's listener (`apps/server`).

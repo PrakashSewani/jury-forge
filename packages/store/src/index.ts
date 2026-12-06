@@ -184,6 +184,14 @@ export {
   shippedMigrations,
 } from './readiness.ts';
 export {
+  BindingError,
+  type BudgetScopes,
+  budgetBlocked,
+  readRouteCandidates,
+  type SetBinding,
+  setBinding,
+} from './router.ts';
+export {
   type BudgetQuery,
   type BudgetStop,
   HOUR_MS,

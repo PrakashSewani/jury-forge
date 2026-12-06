@@ -94,6 +94,17 @@ export {
   StepFailure,
 } from './retry-policy.ts';
 export {
+  type Fallback,
+  type ModelUnavailable,
+  type RouteCandidate,
+  type RouteEntry,
+  type RouteResult,
+  type RouteSkip,
+  routeReviewers,
+  type Selection,
+  unavailableReason,
+} from './router.ts';
+export {
   type BudgetCounts,
   type BudgetDecision,
   type BudgetLimit,
