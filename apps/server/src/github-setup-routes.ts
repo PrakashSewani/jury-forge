@@ -75,7 +75,7 @@ export function addGithubSetupRoutes(
         throw new SetupProblem(415, 'unsupported_media_type', 'GitHub webhooks are JSON.');
       }
       const raw = request.body;
-      const { counted } = await github.receiveWebhook(
+      const { counted, duplicate, ignored } = await github.receiveWebhook(
         raw,
         {
           signature: header('x-hub-signature-256'),
@@ -86,7 +86,9 @@ export function addGithubSetupRoutes(
         },
         context(request),
       );
-      return noStore(reply).code(202).send({ accepted: true, self_test: counted });
+      return noStore(reply)
+        .code(202)
+        .send({ accepted: true, self_test: counted, duplicate, ignored });
     });
   });
 }

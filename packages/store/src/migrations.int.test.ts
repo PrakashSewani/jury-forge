@@ -70,6 +70,7 @@ const MIGRATIONS = [
   '0010_oauth_states',
   '0011_reauth',
   '0012_provider_catalog',
+  '0013_webhook_intent',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';

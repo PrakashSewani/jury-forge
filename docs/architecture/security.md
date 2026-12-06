@@ -205,6 +205,17 @@ cancel superseded runs. See [`job-pipeline.md`](job-pipeline.md).
 **Controls:** HMAC verification over the raw body, timing-safe compare, delivery id uniqueness,
 timestamp/replay window, schema validation, no work in the request.
 
+*As built (WP 1-16c, WP 1-23):* the signature is checked over the raw bytes before anything is parsed,
+and an unsigned or wrongly signed delivery keeps nothing. A signed delivery then does one transaction
+and nothing more: it inserts the delivery under its unique id (a repeat is answered 202 and starts no
+second job), keeps the raw payload as a 30-day artefact, and enqueues the `webhook.ingest` job; it calls
+no API, reads no repository, and starts no model call. **The replay window** is the time the event itself
+carries (a comment's `updated_at`, a check run's `started_at`, a pull request's `updated_at`): older than
+3 days (GitHub's own redelivery window) is recorded as `ignored:stale` and queued for nothing. A payload
+over 2 MiB cannot be kept and is recorded as `ignored:payload_too_large`. A payload with no timestamp
+relies on the unique delivery id alone. 202 held under 300 ms at p99 in the test (100 in a row, 20 at
+once).
+
 ### T-09 Data at rest
 
 **Attack:** database or backup theft.

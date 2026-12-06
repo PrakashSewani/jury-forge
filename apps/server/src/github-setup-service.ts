@@ -52,6 +52,7 @@ import {
 } from './github-client.ts';
 import type { OriginState } from './origin-service.ts';
 import { SetupProblem, type SetupRequestContext } from './setup-service.ts';
+import type { WebhookIngest } from './webhook-ingest.ts';
 
 /** Self-test requests a minute, across the instance (each is two GitHub calls). */
 export const SELF_TEST_BURST = 3;
@@ -91,6 +92,8 @@ export interface GithubSetupOptions {
   origin: { current(): Promise<OriginState> };
   github: GithubTransport;
   masterKey: MasterKey;
+  /** Keeps and queues each verified delivery (WP 1-23); without it a delivery is only counted. */
+  ingest?: Pick<WebhookIngest, 'accept'>;
   now?: () => number;
 }
 
@@ -273,7 +276,7 @@ export class GithubSetup {
       host: string;
     },
     context: SetupRequestContext,
-  ): Promise<{ counted: boolean }> {
+  ): Promise<{ counted: boolean; duplicate: boolean; ignored: string | null }> {
     const secret = await this.#webhookSecret();
     if (secret === null) {
       throw new SetupProblem(503, 'github_app_unset', 'This instance has no GitHub App yet.');
@@ -297,7 +300,12 @@ export class GithubSetup {
       ip: context.ip,
       requestId: context.requestId,
     });
-    return { counted };
+    const outcome = await this.#o.ingest?.accept(
+      raw,
+      { deliveryId: guid, event },
+      { ip: context.ip, requestId: context.requestId },
+    );
+    return { counted, duplicate: outcome?.duplicate ?? false, ignored: outcome?.ignored ?? null };
   }
 
   #proofStale(proof: FrontProof | null): boolean {
