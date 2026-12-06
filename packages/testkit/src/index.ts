@@ -2,3 +2,13 @@
 export { containerRuntimeAvailable, requireContainerRuntime } from './container-runtime.ts';
 export { POSTGRES_IMAGE, startPostgres } from './postgres.ts';
 export { chat, messages, type Reply } from './provider-replies.ts';
+export {
+  DEFAULT_STUB_MODELS,
+  generateValue,
+  type StubOptions,
+  type StubProvider,
+  type StubReply,
+  type StubRequest,
+  type StubRule,
+  startStubProvider,
+} from './stub-provider.ts';

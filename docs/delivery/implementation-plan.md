@@ -629,6 +629,13 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-21 and 1-22 are written** (WP 1-20 merged in PR #33).
+- **Built:** the redaction ruleset and `redactSecrets`; `complete()`'s `scrub` hook and the instance
+  gateway's use of it; and the stub provider with `pnpm dev:stub`.
+- **The exits:** the redaction corpus passes and no secret reaches the gateway's request; a whole probe and
+  `complete()` run against the stub on both routes in every mode (the pipeline runs offline).
+- **Carried forward:** the eval harness (WP 1-44) and the fault-injection tests (WP 1-45) use the stub.
+
 **Progress (2026-12-06): WP 1-20 is written** (WP 1-19a-2 merged in PR #32).
 - **Built:** `domain` `model-caps.ts`; `gateway` `structured.ts` (the shared SDK call) and `complete/`
   (`complete()`, `ProviderLimiter`, `captureFetch`, `ModelCallError`); the `ModelGateway` port in

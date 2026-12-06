@@ -19,6 +19,7 @@ import {
   type ProviderLimiter,
   type Redact,
   type ResolvedModel,
+  redactSecrets,
 } from '@jury-forge/gateway';
 import {
   checkBindable,
@@ -53,7 +54,7 @@ export interface ModelGatewayDeps {
   egressFor?: (rule: EgressRule) => Egress;
   /** One limiter for the process, so concurrent turns share a provider's turn. */
   limiter?: ProviderLimiter;
-  /** Applied to the stored copies (WP 1-22 supplies the real one). */
+  /** Applied to the stored copies; defaults to withholding secrets (WP 1-22). */
   redact?: Redact;
   now?: () => number;
 }
@@ -108,7 +109,9 @@ export function createModelGateway(deps: ModelGatewayDeps): ModelGateway {
   const gateway = createGateway({
     resolve,
     ...(deps.limiter === undefined ? {} : { limiter: deps.limiter }),
-    ...(deps.redact === undefined ? {} : { redact: deps.redact }),
+    // Secrets are withheld from the prompt before it is sent, and from the copies that are kept.
+    scrub: (text) => redactSecrets(text),
+    redact: deps.redact ?? ((text) => redactSecrets(text).text),
     now,
   });
 
@@ -175,6 +178,7 @@ export function createModelGateway(deps: ModelGatewayDeps): ModelGateway {
           usage: { ...result.usage },
           latencyMs: result.latencyMs,
           repaired: result.repaired,
+          redactions: result.redactions,
           artefactIds: await keep(result.exchanges),
         };
       } catch (error) {

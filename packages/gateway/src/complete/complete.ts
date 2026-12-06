@@ -57,8 +57,13 @@ export interface GatewayOptions {
    */
   resolve: (providerModelId: string) => Promise<ResolvedModel>;
   limiter?: ProviderLimiter;
-  /** Applied to the stored copy of every request and response (WP 1-22 supplies the real one). */
+  /** Applied to the stored copy of every request and response. */
   redact?: Redact;
+  /**
+   * Runs over the system prompt and every message before the request is built, so what a provider is
+   * sent has had its secrets withheld (security.md T-02; WP 1-22). Its counts come back on the result.
+   */
+  scrub?: (text: string) => { text: string; counts: Record<string, number> };
   now?: () => number;
 }
 
@@ -92,6 +97,8 @@ export interface CompleteResult<T> {
   repaired: boolean;
   /** What crossed the wire, redacted, one per HTTP request (two when repaired). */
   exchanges: readonly Exchange[];
+  /** What was withheld from the prompt before it was sent: a count per rule, never the secrets. */
+  redactions: { total: number; byRule: Record<string, number> };
 }
 
 export interface Gateway {
@@ -115,11 +122,25 @@ export function createGateway(options: GatewayOptions): Gateway {
     target: ResolvedModel,
     request: CompleteRequest<T>,
   ): Promise<CompleteResult<T>> {
+    // What a provider is sent has had its secrets withheld first (security.md T-02; WP 1-22).
+    const byRule: Record<string, number> = {};
+    const clean = (text: string): string => {
+      if (options.scrub === undefined) return text;
+      const scrubbed = options.scrub(text);
+      for (const [rule, n] of Object.entries(scrubbed.counts))
+        byRule[rule] = (byRule[rule] ?? 0) + n;
+      return scrubbed.text;
+    };
+    const system = clean(request.system);
+    const prompt = request.messages.map((m) => ({ role: m.role, content: clean(m.content) }));
     const cap = Math.min(
       request.maxInputTokens ?? Number.POSITIVE_INFINITY,
       inputTokenCap(target.contextWindow),
     );
-    if ((request.inputTokensEstimate ?? estimateInput(request)) > cap) {
+    if (
+      (request.inputTokensEstimate ??
+        estimateInput({ system, messages: prompt, schema: request.schema })) > cap
+    ) {
       throw new ModelCallError('over_input_cap');
     }
     const timeoutMs = request.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
@@ -159,16 +180,13 @@ export function createGateway(options: GatewayOptions): Gateway {
         fetch: capture.fetch,
         nativeSchema: target.mode === 'schema',
       });
-      const messages: ModelMessage[] = request.messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
+      const messages: ModelMessage[] = prompt.map((m) => ({ role: m.role, content: m.content }));
       const call = (extra: ModelMessage[] = []) =>
         attempt({
           model,
           endpoint: target.endpoint,
           mode: target.mode,
-          system: request.system,
+          system,
           messages: [...messages, ...extra],
           schema: request.schema,
           schemaName: request.schemaName,
@@ -210,6 +228,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         latencyMs: Math.max(0, now() - started),
         repaired,
         exchanges: capture.exchanges,
+        redactions: { total: Object.values(byRule).reduce((sum, n) => sum + n, 0), byRule },
       };
     } catch (error) {
       if (error instanceof ModelCallError) throw error;

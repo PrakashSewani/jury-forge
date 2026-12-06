@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { createEgress, type Egress } from '../egress/index.ts';
 import type { Adapter } from '../providers/adapter.ts';
 import type { Endpoint } from '../providers/types.ts';
+import { redactSecrets } from '../redaction/index.ts';
 import { createGateway, type GatewayOptions, type ResolvedModel } from './complete.ts';
 import { ModelCallError } from './errors.ts';
 import { ProviderLimiter } from './limiter.ts';
@@ -521,6 +522,55 @@ describe('the record of what crossed the wire', () => {
     const error = await errorOf(gatewayFor(kind, 'tool').gateway.complete(request()));
     expect(error.exchanges).toHaveLength(1);
     expect(error.exchanges[0]).toMatchObject({ status: 401 });
+  });
+});
+
+describe('secrets in the prompt (WP 1-22)', () => {
+  const kind = KINDS[0] as Kind;
+  const secret = `ghp_${'aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5'.slice(0, 36)}`;
+
+  it('withholds them before the request is built, counts them, and never sends them', async () => {
+    const scrub = (text: string) => redactSecrets(text);
+    const { gateway } = gatewayFor(kind, 'tool', {}, { scrub });
+    const result = await gateway.complete(
+      request({
+        system: `You review code. Token in the system prompt: ${secret}`,
+        messages: [
+          { role: 'user', content: `+GITHUB_TOKEN=${secret}\n+x = 1` },
+          { role: 'assistant', content: 'ok' },
+          { role: 'user', content: `again ${secret}` },
+        ],
+      }),
+    );
+    expect(JSON.stringify(seen)).not.toContain(secret);
+    expect(JSON.stringify(seen[0]?.body)).toContain('[REDACTED:github-token]');
+    expect(result.redactions).toEqual({ total: 3, byRule: { 'github-token': 3 } });
+    // What is kept is what was sent: no secret in the record either.
+    expect(JSON.stringify(result.exchanges)).not.toContain(secret);
+  });
+
+  it('counts nothing when there is nothing to withhold, and without a hook sends the text as given', async () => {
+    const clean = await gatewayFor(
+      kind,
+      'tool',
+      {},
+      { scrub: (t) => redactSecrets(t) },
+    ).gateway.complete(request());
+    expect(clean.redactions).toEqual({ total: 0, byRule: {} });
+    const raw = await gatewayFor(kind, 'tool').gateway.complete(request({ system: `x ${secret}` }));
+    expect(raw.redactions.total).toBe(0);
+    expect(JSON.stringify(seen.at(-1)?.body)).toContain(secret);
+  });
+
+  it('sizes the input cap on what is sent, after withholding', async () => {
+    const big = `${secret} ${'y '.repeat(5)}`;
+    const result = await gatewayFor(
+      kind,
+      'tool',
+      {},
+      { scrub: (t) => redactSecrets(t) },
+    ).gateway.complete(request({ messages: [{ role: 'user', content: big }] }));
+    expect(result.redactions.total).toBe(1);
   });
 });
 

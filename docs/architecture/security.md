@@ -88,6 +88,19 @@ verdict.
 **Controls:**
 
 - Secret scanners (pattern + entropy) before send; redact or block.
+- *As built (WP 1-22):* `gateway/src/redaction/` withholds secrets from every prompt before the request
+  is built (`complete()`'s `scrub` hook; the instance's gateway turns it on), and again from the copies
+  that are kept. 21 rules derived from gitleaks' default ruleset (MIT) cover PEM private keys (whole or
+  cut off), Anthropic, OpenAI, AWS, GitHub (classic and fine-grained), GitLab, Slack, Stripe, Google, npm,
+  SendGrid, and Twilio keys, JWTs, Azure storage keys, this product's own setup token, passwords in URLs,
+  bearer and basic credentials, and a generic `secret`, `token`, `password`, or `api_key` assignment. The
+  last three need an entropy of at least 3 to 3.6 bits a character and skip placeholders and references
+  (`changeme`, `process.env.KEY`, `${VAR}`). A secret becomes `[REDACTED:<rule>]`, the name and quotes
+  around it stay, and each result carries a count per rule, never the secret. Prefix-shaped tokens carry no
+  word boundary, so a token glued to other text still goes (found by a property test). Redacting redacted
+  text changes nothing. **Not built:** a per-repository allowlist or block mode, path exclusions, a
+  pre-send manifest in the UI, and a scan of the diff before the planner (the gateway is the last stop,
+  not the only one).
 - Per-repository data policy: allow/deny providers, local-only mode, file/path exclusions.
 - A pre-send manifest shows what is sent and what was redacted.
 - Audit every egress decision.

@@ -409,6 +409,27 @@ describe.runIf(runtime)('the pipeline’s model gateway (WP 1-20)', () => {
     }
   });
 
+  it('withholds secrets from the prompt by default, and keeps only redacted artefacts', async () => {
+    const w = await world();
+    try {
+      await passProbe(w, 'm-chat', 'chat', 'tool');
+      const token = `ghp_${'aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5'.slice(0, 36)}`;
+      script = () => chat.tool({ verdict: 'concerns', summary: `the token ${token} is committed` });
+      const result = await gateway(w).complete(
+        call(w, 'm-chat', { messages: [{ role: 'user', content: `+GITHUB_TOKEN=${token}` }] }),
+      );
+      expect(JSON.stringify(seen)).not.toContain(token);
+      expect(result.redactions).toEqual({ total: 1, byRule: { 'github-token': 1 } });
+      // The model's own answer echoed the secret: the kept copy of it is redacted too.
+      for (const row of await artefacts(w)) {
+        expect(bodyOf(row)).not.toContain(token);
+        expect(row.redacted).toBe(true);
+      }
+    } finally {
+      await w.store.destroy();
+    }
+  });
+
   it('shares one provider’s limit across turns', async () => {
     const w = await world();
     try {
