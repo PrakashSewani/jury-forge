@@ -1,3 +1,13 @@
-// ForgeAdapter port and GitHub implementation.
-// Walking-skeleton placeholder (M1.0); see docs/architecture/technical-approach.md §4.
-export {};
+// ForgeAdapter implementations (technical-approach §3.7; WP 1-24). The port is in `contracts`.
+export {
+  createGithubForge,
+  DEFAULT_MAX_FILE_BYTES,
+  type GithubForgeOptions,
+} from './github/adapter.ts';
+export { forgeError, toForgeError } from './github/errors.ts';
+export {
+  createInstallationTokens,
+  type InstallationTokens,
+  TOKEN_SKEW_MS,
+  type TokenOptions,
+} from './github/tokens.ts';

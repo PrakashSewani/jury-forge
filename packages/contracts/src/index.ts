@@ -8,6 +8,25 @@ export {
   type RoleEnvironment,
   RoleEnvironmentSchema,
 } from './environment.ts';
+export {
+  type CheckAction,
+  type CheckConclusion,
+  type CheckRunInput,
+  type CheckStatus,
+  type FileAtCommit,
+  type ForgeActor,
+  type ForgeAdapter,
+  ForgeError,
+  type ForgeErrorCode,
+  type ForgeRepo,
+  type PublishedReview,
+  type PullRef,
+  type PullRequestInfo,
+  type ReviewComment,
+  type ReviewInput,
+  type ReviewThread,
+  type ThreadComment,
+} from './forge.ts';
 export type {
   CronTick,
   JobContext,

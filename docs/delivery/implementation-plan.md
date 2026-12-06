@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-24 is written** (WP 1-23 merged in PR #35).
+- **Built:** the `ForgeAdapter` port; the GitHub implementation, tokens, and error mapping
+  (`packages/forge`); the instance's adapter (`apps/server`); the fake GitHub API (`testkit`).
+- **The exit:** the contract suite passes against the fake. **Spike S-D** (live thread resolve and reaction
+  limits) is not run: it needs the owner's App (Q-058).
+- **Carried forward:** WP 1-25 uses `findReviewByExternalId` for idempotent publishing; WP 1-27 the check
+  calls; WP 1-29 the diff and `getFile` at the base SHA; WP 1-37 the thread calls.
+
 **Progress (2026-12-06): WP 1-23 is written** (WP 1-21 and 1-22 merged in PR #34).
 - **Built:** the event-to-intent mapper and replay window (`domain`); delivery rows, payload artefacts,
   and installation and repository upkeep (`store`, migration 0013); the request path and the

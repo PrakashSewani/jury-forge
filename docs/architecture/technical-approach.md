@@ -252,6 +252,17 @@ persisted result. Model access goes through our **provider gateway**, built on t
 - **Forge adapter contract:** `ForgeAdapter` interface plus a **contract test suite** that a
   recorded-fixture GitHub adapter passes. GitLab is a port against the same suite in v1.2.
 - **Fixtures:** webhook and API payloads are recorded and redacted into `fixtures/github/`, which keeps CI offline.
+- *As built (WP 1-24, 2026-12-06):* the `ForgeAdapter` port is in `contracts` (nothing in it names GitHub;
+  a failure is a `ForgeError` with a code and never the host's words). `packages/forge` implements it on
+  `@octokit/core` 7.0.8 (MIT) with a `fetch` the caller gives it, so the app routes every request through
+  the egress module (`apps/server/src/forge.ts`). Installation tokens are minted with the App's JWT, cached
+  until five minutes before expiry, minted once for any number of simultaneous calls, and forgotten and
+  retried once when GitHub revokes one. Reviews are `COMMENT` reviews only, carry our own id as a hidden
+  marker, and are found again by it. GraphQL is used only for review threads. The contract suite
+  (`contract.fixture.ts`) is adapter-agnostic and runs against a fake GitHub API in `testkit`, which the
+  Check Run, publish, and reconciler work reuses. **Not octokit's `app` or `auth-app` packages:** the App's
+  JWT is already signed by `crypto` from the sealed key, so only `core` is needed.
+
 
 ### 3.8 Code parsing for T0+ — **`web-tree-sitter` 0.27.2 (MIT, WASM)**
 
