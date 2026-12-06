@@ -9,9 +9,9 @@
 #   jury-forge setup domain <host> [--front]   set the public origin through the loopback setup API
 #   jury-forge doctor                          check the host and report what to fix
 #
-# `doctor` here checks what the host can see. The checks that need the database, the master key, or
-# GitHub from inside the stack (migrations, queue, key probe, App auth, `insecure_ssl`) are
-# `main.js doctor` in the image (WP 1-17b).
+# `doctor` checks what the host can see, then runs `main.js doctor` inside the `app` container for
+# what only the stack can see (environment, database, migrations, queue, key probe, origin, GitHub
+# as the stack reaches it) and prints both together.
 set -euo pipefail
 
 umask 077
@@ -399,6 +399,25 @@ check_github_and_clock() {
   fi
 }
 
+# The in-image checks (WP 1-17b): the same layout, so its lines are printed as they come and counted.
+check_in_image() {
+  local output status=0 fails warns
+  output=$(compose exec -T app /nodejs/bin/node /app/dist/main.js doctor 2> /dev/null) || status=$?
+  fails=$(grep -c '^  FAIL ' <<< "$output" || true)
+  warns=$(grep -c '^  warn ' <<< "$output" || true)
+  if [ -z "$output" ]; then
+    report_bad "in-image checks" "main.js doctor printed nothing (exit $status)" "docker compose logs app; docker compose exec app /nodejs/bin/node /app/dist/main.js doctor"
+    return
+  fi
+  echo "  --- inside the stack (main.js doctor) ---"
+  printf '%s\n' "$output"
+  bad_count=$((bad_count + fails))
+  warn_count=$((warn_count + warns))
+  if [ "$status" -ne 0 ] && [ "$fails" -eq 0 ]; then
+    report_bad "in-image checks" "main.js doctor exited $status without a FAIL line" "docker compose logs app"
+  fi
+}
+
 check_disk() {
   local used
   used=$(df -Pk "$here" | awk 'NR==2 {gsub("%", "", $5); print $5}')
@@ -417,10 +436,10 @@ cmd_doctor() {
   check_secrets
   if check_stack; then
     check_setup_listener
+    check_in_image
   fi
   check_github_and_clock
   check_disk
-  echo "  note  not run here   database, migrations, queue, master key probe, and App auth run in the image (WP 1-17b)"
   echo
   if [ "$bad_count" -gt 0 ]; then
     echo "$bad_count failure(s), $warn_count warning(s)"

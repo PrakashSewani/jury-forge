@@ -3,7 +3,7 @@
 The self-hosted stack: `caddy`, `migrate` (one-shot), `app`, `worker`, and `postgres`
 ([`docs/architecture/deployment.md`](../docs/architecture/deployment.md) §3).
 
-**Status: M1.2, through WP 1-17a.** Setup runs on the loopback listener from the setup token to
+**Status: M1.2, through WP 1-17b.** Setup runs on the loopback listener from the setup token to
 the origin, the GitHub App, and the owner claim; the owner then picks the installation and runs the
 webhook self-test at `https://<origin>/`. Providers and reviews arrive with M1.3 and later. Until an
 origin is set, `:443` issues no certificate.
@@ -38,8 +38,11 @@ install. Then reach setup on host loopback (an SSH tunnel works), or from the ho
 The token is read from the terminal (or from stdin when piped) and sent in a request body, never as
 an argument. `doctor` checks what the host can see (Docker and Compose versions, `.env`, the secret
 files' owners, modes, and the master key's form, the stack, the setup listener and origin state,
-GitHub reachability, the clock, and disk). The checks that need the database or the master key (migrations, queue, key probe, App auth) come
-with WP 1-17b. Run it from this directory; set `COMPOSE_FILE` for the `front` variant.
+GitHub reachability, the clock, and disk). It then runs `main.js doctor` inside the `app` container
+for what only the stack can see: the environment, the database, migrations, the queue and its
+workers, the master key probe, the origin and its DNS, and GitHub as the stack reaches it (App auth,
+the webhook's certificate check, the installation). Run it from this directory; set `COMPOSE_FILE`
+for the `front` variant.
 
 Back up `secrets/master_key` apart from the database: the stored secrets cannot be opened without
 it, and `app` and `worker` refuse to start with another key (`encryption_key_mismatch`).

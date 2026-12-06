@@ -209,7 +209,7 @@ export interface Booted {
 /** Starts the `app` role on a migrated database. */
 export async function boot(
   url: string,
-  options: { trustedProxies?: TrustedProxies | null; dns?: DnsLookup } = {},
+  options: { trustedProxies?: TrustedProxies | null; dns?: DnsLookup; masterKey?: MasterKey } = {},
 ): Promise<Booted> {
   const github = new FakeGithub();
   const lines: string[] = [];
@@ -221,7 +221,7 @@ export async function boot(
   });
   const env: RoleEnv = {
     databaseUrl: url,
-    masterKey: MasterKey.fromBase64(randomBytes(32).toString('base64')),
+    masterKey: options.masterKey ?? MasterKey.fromBase64(randomBytes(32).toString('base64')),
     logLevel: 'trace',
     setupBind: { host: '127.0.0.1', port: 0, loopback: true },
     publicUrl: null,
