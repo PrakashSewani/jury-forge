@@ -253,9 +253,21 @@ name, no port, no path, no IP); each secret file's mode (not group- or world-rea
 the master key file's form (32 bytes of base64, not a sample value); the four services running; the
 loopback setup listener and the setup state (origin state, a pending `origin_move`); `api.github.com`
 and `github.com` from the host; clock skew against GitHub (over 60 s warns); and disk (90% warns).
-Run as a user that cannot read `./secrets`, it warns and says to use `sudo`. The items below that
-need the database, the master key, or the stack's own egress (migrations, queue, key probe, App auth,
-`insecure_ssl`, proxy trust) are `main.js doctor` in the image (WP 1-17b).
+Run as a user that cannot read `./secrets`, it warns and says to use `sudo`.
+
+*As built (WP 1-17b):* the script then runs `main.js doctor` inside the `app` container
+(`docker compose exec -T app /nodejs/bin/node /app/dist/main.js doctor`) and prints its lines under
+"inside the stack", counting its failures and warnings in the one exit code. It reads, and never
+writes: the environment (every problem named, never a secret); `TRUSTED_PROXIES`; the database,
+migrations at head, and the queue schema; the master key probe (`encryption_key_mismatch` names both
+key ids); worker pools by heartbeat (none or silent over 120 s fails or warns), jobs overdue by more
+than 5 minutes, and jobs out of attempts; the origin (frozen or stored, its DNS, TLS state, and a move
+whose callback no sign-in has confirmed); GitHub as the stack reaches it (`github.com`, the App JWT
+call, the webhook's `insecure_ssl` and URL against the origin (ADR-0036 §4), the installation's
+existence and suspension, and a signed delivery on the origin); and setup left incomplete for 7 days
+or more, with the stage. It prints the same `ok` / `warn` / `FAIL` layout, a `fix:` line for each, and
+exits 1 on any failure. **Not run:** the org IP allowlist and SAML/OAuth restrictions (they need an org
+member's token), the `ask` refusals (only logged, not stored), and provider reachability (M1.3).
 
 - config validity and weak or group/world-readable secret files;
 - origin set, HTTPS, and matching the request `Host`; untrusted proxy headers;

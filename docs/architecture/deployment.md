@@ -321,7 +321,8 @@ it on fresh amd64 and arm64 runner VMs. Where they differ from the illustrative 
     `PUBLIC_URL`. `--origin-hint` (operations.md §2) is not built: the server has no hint to read.
   - The host CLI is one bash script that runs from the bundle's directory. The setup token is read
     from the terminal or stdin and sent in a request body, never an argument. `doctor` checks what
-    the host can see; the in-image checks are WP 1-17b.
+    the host can see, then runs `main.js doctor` in the `app` container for the rest (WP 1-17b;
+    operations.md §7).
   - **Limitation:** a Docker daemon with user-namespace remapping or in rootless mode shifts those
     uids, so the files are unreadable there. It is not supported until `init` handles it.
 - **Users:**

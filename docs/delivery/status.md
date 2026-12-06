@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-17a written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-17b written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,20 +18,35 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-16d are merged (PRs #17–#25; 1-16d is merge
-`afd95dd`). WP 1-17 is two PRs (owner); 1-17a, the host CLI, is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-17a are merged (PRs #17–#26; 1-17a is merge
+`784bec2`). WP 1-17b (the in-image `doctor`) is written (below), which completes WP 1-17.
 
-**Branch:** `feat/cli-v0` (WP 1-17a); it lands in `dev` through its pull request.
+**Branch:** `feat/doctor` (WP 1-17b); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-17b**, after 1-17a merges: `main.js doctor` in the image: database,
-migrations at head, queue lag, worker pools, the master key probe, App auth, `insecure_ssl`, the
-origin and `ask` refusals, the frozen-origin DNS check, the stack's own egress, and setup left
-incomplete for 7 days. The host script runs it through `docker compose` and prints both together;
-the exit test is "`doctor` catches seeded faults" for these.
+**Next action:** **M1.3, WP 1-18 (egress module)**, after 1-17b merges: the `undici` dispatcher with
+the allowlist, the DNS re-check, the private-range block, redirect re-checks, size and time caps, and
+`HTTPS_PROXY`; the pinned GitHub client then moves under it. Exit: the SSRF corpus passes. M1.2's
+remaining exit evidence is the owner action below.
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-17b in-image doctor)
+
+- **Built:**
+  - **`store`:** `readQueueStatus` and `readSetupStartedAt` (read-only).
+  - **`main.js doctor`** (`apps/server/src/doctor.ts`): `ok`, `warn`, and `FAIL` findings with a
+    `fix:` line, in the host script's layout, exit 1 on any failure. It checks the environment,
+    `TRUSTED_PROXIES`, the database, migrations, the queue schema, the master key probe, worker pools,
+    queue lag, failed jobs, the origin (DNS, TLS, an unconfirmed move), GitHub as the stack reaches it
+    (egress, App auth, the webhook's `insecure_ssl` and URL, the installation, a signed delivery),
+    and setup left incomplete for 7 days.
+  - **`deploy/jury-forge doctor`** runs it in `app` and prints both, counted in one exit code.
+- **Not built:** the org IP allowlist and SAML checks (they need an org member's token), the `ask`
+  refusals (logged, not stored), and provider reachability (M1.3).
+- **Verified:** see "Verified this session (2026-12-06)" below; not yet CI.
+- **Docs:** `operations.md` §7 (as built), `deployment.md` §3, the deploy README, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-17a host CLI)
 
@@ -985,6 +1000,21 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-17b locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (162 modules, 0 violations), licences,
+  412 unit tests, and 134 integration tests (20 new in `doctor.int.test.ts`, 3 more host-script
+  tests).
+- `doctor.int.test.ts` runs the real `runDoctor` against PostgreSQL 17, a booted `app` role, and the
+  fake GitHub: the healthy stack gives no warning or failure, and each seeded fault (listed in the
+  plan's 1-17b entry) is named with its remedy. No output contained the master key, a database
+  password, or a webhook secret.
+- `bash -n` passes on both scripts. The smoke test's new lines (the in-image doctor on the healthy
+  stack, and again with another master key, expecting exit 1 and the remedy) are **not yet run**:
+  they run in the CI `image` job.
+- **Not verified:** the in-image `doctor` against real github.com, and the wording of its remedies
+  by someone who has not read the code.
 
 **WP 1-17a locally (macOS, Node v26.13.0, bash 3.2, Docker Engine 29.8.2 through OrbStack):**
 
