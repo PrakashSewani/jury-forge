@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-36 merged (M1.5, the first review, is complete); WP 1-37 written; 1-38 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-37 merged (M1.5, the first review, is complete); WP 1-38 written; 1-39 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,13 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/resolution-sync` (WP 1-37); it lands in `dev` through its pull request.
+**Branch:** `feat/feedback` (WP 1-38); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 40 of 51 work packages are done after this PR; 11 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 41 of 51 work packages are done after this PR; 10 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-38, feedback on a finding**: valid, wrong, fixed, or duplicate, recorded with the person and the reason, audited, and read by grounding's suppression (a `wrong` finding is
-not raised again at the same anchor). Then 1-39 (push handling: `synchronize` moves the generation, cancels stale jobs, marks findings for recheck) and the UI work packages 1-40 to 1-43.
+**Next action:** **WP 1-39, push handling (basic)**: a `synchronize` event moves the session's generation (budgets count again), cancels the stale job, and marks the findings for recheck, so a turn that was
+started for an old head never publishes (head_moved already stops a post; this makes the stop early and the state honest). Then the UI work packages 1-40 to 1-43, the eval harness 1-44, fault injection 1-45, and the
+owner-only 1-46 to 1-48.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -38,6 +39,13 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-38 feedback on a finding)
+
+- **Built:** `POST` and `GET /api/v1/findings/:id/feedback` (owner, CSRF, Origin; a refusal is audited), `FeedbackRequestSchema`, the store's `recordFeedback` (one verdict a person a finding, a new one replaces the last,
+  a repeat changes and audits nothing, every change audited with before and after in its transaction) and `listFeedback`. `wrong` already suppresses through WP 1-33's lookup, and now a person's later verdict lifts it.
+- **Not yet:** the UI buttons (WP 1-40 to 1-43), per-review feedback and the scorecard (v1), reaction polling.
+- **Open question:** Q-073.
 
 ### Landed this session (2026-12-07, WP 1-37 `suggest` resolution and thread sync)
 
@@ -1341,6 +1349,18 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-38 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (357 modules, 0 violations), licences, 1457 unit
+  tests, and 370 integration tests (48 files).
+- Unit: the request schema (each verdict with and without a reason, blank as none, an unknown or missing verdict and an over-long reason refused, the CSRF field and unknown keys ignored).
+- Integration, store (PostgreSQL 17): a verdict is recorded with its reason and person and audited; a new verdict replaces the person's last and another person's stays; the same verdict again changes and audits
+  nothing; **`wrong` suppresses the fingerprint and a later `helpful` from the same person lifts it** (`fixed` and `duplicate` hide nothing); the finding's status is unchanged; a missing finding is refused and audits nothing.
+- Integration, HTTP (the real app and database): no session is 401; a signed-in non-owner is 403 and audited; no or wrong CSRF token and a foreign Origin are refused; an unknown verdict, an over-long reason, a
+  missing finding, and a non-UUID id are refused and store nothing; **EXIT: record, replace, repeat (200, not 201), and list, audited**.
+- **Two deliberate breaks each failed the right tests:** the old verdict kept (two tests); a repeat treated as a change (one test). Restored.
+- **Not verified:** the buttons (no UI yet); a reviewer using it on a real pull request.
 
 **WP 1-37 locally (2026-12-07):**
 

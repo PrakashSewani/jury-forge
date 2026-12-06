@@ -315,6 +315,10 @@ fifteen hundred characters: the pipeline posts it, so a reply cannot resolve a t
 marker is not read unless it is the last thing in the comment. **The product resolves nothing on the host in the MVP**: the agent proposes in words and a person acts. A finding's status is changed by the
 sync only in the two directions a person's resolve or unresolve implies, never over a dismissal, and every change is audited with before and after.
 
+*As built (WP 1-38, T-05):* **feedback is the one write a person makes about what the agent said, and it is bounded**: owner only (single-operator MVP, labelled as such), CSRF-protected, a verdict from a fixed set, a reason
+capped at 500 characters, one verdict a person a finding, audited with before and after. It can suppress a finding on one pull request only (`wrong`), never a category or a repository, and it cannot change a status.
+A reason is a person's text: it is stored and shown as data, never given to a model in the MVP.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

@@ -18,6 +18,7 @@ import type { Logger } from 'pino';
 import { AuthService } from './auth-service.ts';
 import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
+import { FeedbackService } from './feedback-service.ts';
 import { GithubAppStep } from './github-app-step.ts';
 import { createGithubTransport, type GithubTransport } from './github-client.ts';
 import { GithubSetup } from './github-setup-service.ts';
@@ -156,6 +157,7 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     origin,
     auth,
     providers,
+    feedback: new FeedbackService({ store, auth }),
     probes,
     github: githubSetup,
     originMove: mover,

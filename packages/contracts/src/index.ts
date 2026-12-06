@@ -10,6 +10,13 @@ export {
   RoleEnvironmentSchema,
 } from './environment.ts';
 export {
+  FEEDBACK_VERDICTS,
+  type FeedbackRequest,
+  FeedbackRequestSchema,
+  type FeedbackVerdict,
+  MAX_FEEDBACK_REASON_CHARS,
+} from './finding-feedback.ts';
+export {
   type CheckAction,
   type CheckConclusion,
   type CheckRunInput,

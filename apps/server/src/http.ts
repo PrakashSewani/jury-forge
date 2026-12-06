@@ -38,6 +38,7 @@ import Fastify, {
 } from 'fastify';
 import { type AuthPort, addAuthRoutes } from './auth-routes.ts';
 import { type AuthService, reauthUntil } from './auth-service.ts';
+import { addFeedbackRoutes, type FeedbackPort } from './feedback-routes.ts';
 import type { GithubAppStep } from './github-app-step.ts';
 import { addGithubSetupRoutes, type GithubSetupPort } from './github-setup-routes.ts';
 import {
@@ -101,6 +102,8 @@ export interface AppServerOptions {
   originMove?: OriginMovePort;
   /** The owner's provider API (WP 1-19-2); it needs `auth`. */
   providers?: ProviderPort;
+  /** The owner's verdicts on findings (WP 1-38); it needs `auth`. */
+  feedback?: FeedbackPort;
   /** The owner's capability probes (WP 1-19a-2); they need `auth`. */
   probes?: ProbePort;
   /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
@@ -187,7 +190,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  const { auth, github, originMove, providers, probes } = options;
+  const { auth, github, originMove, providers, probes, feedback } = options;
   if (auth !== undefined) {
     const homeSetup =
       github === undefined
@@ -217,6 +220,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
     if (github !== undefined) addGithubSetupRoutes(app, auth, github);
     if (originMove !== undefined) addOriginMoveRoutes(app, auth, originMove);
     if (providers !== undefined) addProviderRoutes(app, providers);
+    if (feedback !== undefined) addFeedbackRoutes(app, feedback);
     if (probes !== undefined) addProbeRoutes(app, probes);
   }
 
