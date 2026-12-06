@@ -180,6 +180,13 @@ export {
   sanitise,
 } from './publish.ts';
 export {
+  planReplyPost,
+  REPLY_BODY_MAX_CHARS,
+  REPLY_FALLBACK,
+  type ReplyPlan,
+  replyMarker,
+} from './reply.ts';
+export {
   decideFailure,
   type FailureDecision,
   type FailureInput,

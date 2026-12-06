@@ -216,6 +216,7 @@ export {
   type StoreReadiness,
   shippedMigrations,
 } from './readiness.ts';
+export { ensureThreadForComment, recordPostedReply, upsertReplyTurn } from './replies.ts';
 export {
   BindingError,
   type BudgetScopes,

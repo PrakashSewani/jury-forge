@@ -206,6 +206,10 @@ attempts left) tells the check nothing. **The turn's own record decides how the 
 finishing the turn and telling the Check Run (the runner answers `already_finished`) still completes the check, with the counts from the recorded publish step. Reporting is best effort: a check that cannot be updated never fails a review, and the stuck-turn sweep completes one that
 was left running. The worker registers the job with the real model gateway. `afterStep` is a fault-injection hook (WP 1-45), never set in production.
 
+*As built (WP 1-36):* **`turn.run` has a second chain.** A turn whose `intent` is `reply` runs `fetch`, `reply`, and `reply-publish`; one whose intent is `review` runs the six steps of WP 1-34. The reply
+turn is created by `upsertReplyTurn` (the queued one for the thread if there is one) when the trigger allows it, and its job is queued with `runAt` 30 seconds out (the window opens at the first reply and a
+later reply joins the queued turn instead of adding a job). `reply-publish` is idempotent through the turn's marker; its result is the thread row's agent message and the answered versions.
+
 ## Idempotency rules
 
 1. **Webhook:** `webhook_deliveries.delivery_id` is unique, and `webhook.ingest` is keyed by it. A

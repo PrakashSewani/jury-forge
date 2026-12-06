@@ -69,6 +69,14 @@ export type {
   RecordInput,
 } from './publish-recorder.ts';
 export {
+  MAX_REPLY_CHARS,
+  REPLY_STANCES,
+  type ReplyOutput,
+  ReplyOutputSchema,
+  type ReplyStance,
+} from './reply-output.ts';
+export type { RecordReplyInput, ReplyRecorder } from './reply-recorder.ts';
+export {
   DEFAULT_REPO_CONFIG,
   KNOWN_CONFIG_KEYS,
   type RepoConfig,

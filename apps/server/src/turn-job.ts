@@ -26,6 +26,8 @@ import {
   createPlanStep,
   createPromptStep,
   createPublishStep,
+  createReplyPublishStep,
+  createReplyStep,
   runTurn,
   type TurnStep,
 } from '@jury-forge/pipeline';
@@ -40,6 +42,7 @@ import {
   reviewerLoaderFor,
   targetLoaderFor,
 } from './fetch-wiring.ts';
+import { replyContextLoaderFor, replyRecorderFor, replyTargetLoaderFor } from './reply-wiring.ts';
 import { reporterFor } from './review-start.ts';
 
 export const TURN_TASK = 'turn.run';
@@ -71,6 +74,8 @@ export interface TurnJobDeps {
   gateway: ModelGateway;
   /** The App's bot login; defaults to the stored App's `<slug>[bot]`. */
   botLogin?: () => Promise<string | null>;
+  /** The App's slug, for replies; defaults to the stored App's. */
+  appSlug?: () => Promise<string | null>;
   /** The instance's origin for the session link; null when it has none. */
   sessionUrl?: (sessionId: string) => Promise<string | null>;
   now?: () => number;
@@ -148,7 +153,7 @@ export function turnJobHandler(deps: TurnJobDeps): JobHandler<TurnJobPayload> {
     const turnRow = await deps.store
       .forOrg(orgId)
       .selectFrom('session_turns')
-      .select(['trigger', 'config_snapshot'])
+      .select(['trigger', 'intent', 'config_snapshot'])
       .where('id', '=', payload.turn_id)
       .executeTakeFirst();
     const snapshot = (turnRow?.config_snapshot ?? {}) as {
@@ -249,6 +254,35 @@ export function turnJobHandler(deps: TurnJobDeps): JobHandler<TurnJobPayload> {
               return result;
             },
           };
+    // A reply turn answers a person in a thread: fetch the diff and the rules, answer, post. It leaves the Check Run
+    // alone (that belongs to the review) and is finished by the runner like any turn.
+    if (turnRow?.intent === 'reply') {
+      const replySteps: TurnStep[] = [
+        createFetchStep({ forge, diffs, loadTarget: targetLoaderFor(deps.store) }),
+        createReplyStep({
+          diffs,
+          loadContext: replyContextLoaderFor(deps.store, deps.appSlug),
+          gateway: deps.gateway,
+          ...(deps.nonce === undefined ? {} : { nonce: deps.nonce }),
+        }),
+        createReplyPublishStep({
+          forge,
+          recorder: replyRecorderFor(deps.store),
+          loadTarget: replyTargetLoaderFor(deps.store, deps.appSlug),
+        }),
+      ];
+      await runTurn({
+        store: turnStore,
+        orgId,
+        turnId: payload.turn_id,
+        steps: replySteps.map(faulting),
+        attempt: job.attempt,
+        maxAttempts: TURN_MAX_ATTEMPTS,
+        signal: job.signal,
+        now,
+      });
+      return;
+    }
     const failedPhase = (reason: string | null): CheckPhase => ({
       phase: 'failed',
       reason: reason ?? 'unknown',

@@ -10,6 +10,9 @@ export interface RecordedFinding {
   startLine: number | null;
   severity: 'critical' | 'high' | 'medium' | 'low';
   category: string;
+  /** What the finding said, kept so the agent can answer a reply to it later. */
+  title: string;
+  body: string;
   evidence: string;
   confidence: number;
   /** The host's id of the inline comment, or null for a finding listed in the review's body. */

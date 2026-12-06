@@ -245,6 +245,19 @@ an answered version is never answered again; a first version is answered when th
 whole word) or the thread is still waiting** (no agent message in it came after the comment). The reply turn that uses all this is WP 1-36. A comment on a pull request no review
 has made a session for is not kept.
 
+*As built (WP 1-36, 2026-12-07):* a **reply turn** answers a person's comment. In order, each of these can end it: (1) the comment's version is one to answer (`decideForVersion`: never twice; an edit only
+with a mention or a waiting thread); (2) it is addressed to Jury Forge: in one of our finding's threads, or a mention of the App (`@<slug>`, a whole word); (3) the safety core and the budgets allow it
+(`evaluateReply`: a bot, the App itself, a comment made through an App, and a stranger start nothing; 6 agent replies a thread, 40 turns a session for each generation, 10 reply turns a user an hour);
+(4) one **queued turn** answers the burst: replies that arrive while it waits join it (so a burst counts once against the budgets) and its job runs after a window of 30 seconds from the first reply.
+A budget that is reached records a `budget_stopped` turn and posts **one** hand-off message in fixed words that quote nothing anyone wrote; the next reply over the same limit records its stop and says nothing.
+The turn runs `fetch` (the diff at the head now and the base commit's rules), `reply`, and `reply-publish`. **The reviewer that raised the finding answers it** (its version, its model, its operator
+notes); a comment outside any thread is answered by the reviewer of the session's latest review. The prompt (`buildReplyPrompt`) labels the finding and the agent's earlier replies as `prior_agent_output`
+(advisory, never evidence), people's messages as `thread_message` (only those marked `answer="yes"` are to be answered, the rest are history), and gives the file's patch at the head as the only evidence,
+or an empty diff block when the file has left the change. The model returns `{stance, reply}` (`maintain`, `concede`, `clarify`, `unsure`; a reply of at most 1,500 characters): it cannot post, resolve a
+thread, approve, or call a tool. The pipeline posts it: in the thread (`replyToReviewComment`) or, outside a thread, on the pull request, sanitised like a finding (mentions broken, markers and HTML
+neutralised), and **replaced by a fixed sentence if it holds a link, an image, or HTML**. Each reply carries `<!-- jury-forge-reply:<turn id> -->`: a retry finds the reply it already posted and
+posts nothing more. The agent's message is then kept in the thread and every version it answered is marked answered by the turn (once). The Check Run is not touched: it belongs to the review.
+
 ## 4. The agent turn
 
 A turn is a bounded unit of work. It is durable, retryable, and idempotent.

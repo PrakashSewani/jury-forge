@@ -32,6 +32,7 @@ import { createModelGateway } from './model-gateway.ts';
 import { observeReply } from './observe-reply.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { RECONCILER_CRON, RECONCILER_TASK, reconcileLabels } from './reconciler.ts';
+import { handleReply } from './reply-trigger.ts';
 import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts';
 import { startReview } from './review-start.ts';
 import { waitForSignal } from './shutdown.ts';
@@ -141,8 +142,22 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
       store,
       // Every comment on a reviewed pull request is kept as context, then the safety core decides what it may start.
       onIntent: async (intent, delivery) => {
-        if (intent.kind === 'reply')
-          await observeReply({ store }, await instanceOrgId(store), intent);
+        if (intent.kind === 'reply') {
+          const orgId = await instanceOrgId(store);
+          const observed = await observeReply({ store }, orgId, intent);
+          // A person's comment may start a turn that answers it (the safety core and the budgets decide).
+          if (observed !== null) {
+            const outcome = await handleReply(
+              { store, forgeFor, queue, log },
+              orgId,
+              intent,
+              delivery,
+              observed,
+            );
+            if (outcome.action === 'queued')
+              logger.info(`A reply was queued: turn ${outcome.turnId}.`);
+          }
+        }
         await listener(intent, delivery);
       },
       log,

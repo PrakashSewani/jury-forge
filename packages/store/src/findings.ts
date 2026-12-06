@@ -55,7 +55,7 @@ export async function recordPublishedReview(
             line: f.line,
             start_line: f.startLine,
             anchor_hash: f.anchorHash,
-            evidence: JSON.stringify({ text: f.evidence }),
+            evidence: JSON.stringify({ text: f.evidence, title: f.title, body: f.body }),
             confidence: f.confidence,
             external_id: f.commentId === null ? null : String(f.commentId),
           })
