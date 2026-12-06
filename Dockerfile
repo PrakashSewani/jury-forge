@@ -32,7 +32,12 @@ RUN pnpm run build
 # Production dependencies of the server and the workspace packages it uses, without sources or
 # tests; then point each workspace package at its emitted JavaScript.
 RUN pnpm --filter @jury-forge/server deploy --prod /out \
-  && node scripts/apply-publish-config.ts /out
+  && node scripts/apply-publish-config.ts /out \
+  # `typescript` and its 26 MB native compiler arrive as a resolved optional peer of `cosmiconfig`,
+  # which graphile-worker uses. cosmiconfig loads it only to read a `.ts` config file, and nothing in
+  # this image has one (spike S-B, R4). Dropping it keeps the image inside its 250 MB gate now that
+  # the AI SDK is in it (WP 1-19a).
+  && rm -rf /out/node_modules/.pnpm/typescript@* /out/node_modules/.pnpm/@typescript+*
 
 FROM ${RUNTIME_IMAGE}
 WORKDIR /app

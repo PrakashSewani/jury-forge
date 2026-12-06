@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 and 1-19-1 merged; WP 1-19-2 written; 1-19a next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a-1 written, 1-19a-2 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -20,15 +20,19 @@ one phase `in progress` and exactly one next action.
 **Phase:** 1b. **M1.2 (install and setup)** is built through WP 1-17 (PRs #17–#27; 1-17b is merge
 `00d31d1`); its exit, "clean-VM setup reaches claimed" with real github.com, is the owner action below.
 **M1.3 (providers and egress)** has started: WP 1-18, the egress module, is merged (PR #28), and so is
-WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is written**
-(below).
+WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
+(PR #30; below).
 
-**Branch:** `feat/provider-api` (WP 1-19-2); it lands in `dev` through its pull request.
+**Branch:** `feat/capability-probe` (WP 1-19a-1); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-19a, the capability probe** (ADR-0029), after 1-19-2 merges: the auth step
-reuses `verifyKey`'s request shape; structured-output modes on synthetic fixtures; a token budget with
-an estimate shown first; `model_probes`; re-probe triggers; and the binding gate (a model with no
-passing mode cannot be bound). Then WP 1-20 (`complete()`).
+**Next action:** **WP 1-19a-2, the probe's store, routes, and binding gate**, after 1-19a-1 merges:
+store `ProbeReport` in `model_probes` (the table exists since migration 0003, and a `running` row
+lets a probe that takes minutes be polled); the routes of spec §7 (`POST …/models/:modelId/probe`
+shows the estimate first, `GET …/probes`); owner-only, rate-limited, and audited; run it in the
+background and mark a probe left `running` by a crash; the re-probe triggers (a new `PROBE_VERSION` or
+SDK version, changed `supported_endpoints`, 3 structured-output failures); and the **binding gate**: a
+model with no `passed` probe for its provider, model, endpoint, and current probe version cannot be
+bound. Then WP 1-20 (`complete()`), which uses the chosen mode.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -37,6 +41,34 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-19a-1 capability probe engine)
+
+- **Owner decisions (2026-12-06):** WP 1-19a adopts the `ai` SDK now (the probe tests the path a
+  review will use, and records its version), and is two pull requests: this engine, then the store,
+  routes, and gate.
+- **Built:**
+  - **`domain` (`probe.ts`):** `judgeMode` (every run valid, no length stop, p90 inside the limit; a mode
+    that did not run to the end is skipped), `chooseMode` (highest first-try validity, then lowest p90,
+    then tool, schema, prompt), `summariseBehaviour`, and `percentile`. Property-tested.
+  - **`gateway/src/probe/`:** the strict output schema, three synthetic cases (a defect, a clean change,
+    an injection), an egress-backed `fetch` for the SDK, the model builders (`chat` and `messages`), one
+    run in one mode with the SDK's errors classified by status and class (never by body), the single
+    prompt-mode repair, the runner with the auth step, the budget enforced in code, fail-fast per mode,
+    and the estimate.
+- **Dependencies added** (resolved live, all Apache-2.0): `ai` 7.1.1, `@ai-sdk/openai-compatible`
+  3.0.100, `@ai-sdk/anthropic` 4.0.115 (11 packages; the licence check passes).
+- **Image:** the SDK took the image to 250.6 MB, over the 250 MB gate. The Dockerfile now removes
+  `typescript` and its 26 MB native compiler, a resolved optional peer of `cosmiconfig` that nothing
+  loads (spike S-B, R4). The image is **221.0 MB**.
+- **Found and fixed (by the tests):** a valid prompt-mode reply was marked as needing a repair, so every
+  such reply was repaired once; and a cancelled call surfaced as a "connection" error rather than a
+  cancel.
+- **Not built:** the table writes, the routes, the gate, re-probe triggers (1-19a-2); the `responses`
+  endpoint (no adapter).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `provider-model-discovery.md` ("As built (WP 1-19a-1)"), technical-approach §3.4 and §13,
+  Q-054, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-19-2 provider API)
 
@@ -1077,6 +1109,28 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 
 ## Verified this session (2026-12-06)
 
+**WP 1-19a-1 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (205 modules, 0 violations), licences (374
+  package versions), 819 unit tests, and 184 integration tests.
+- `probe.test.ts` (31 tests) drives the real SDK, the real egress module, and a scripted fake provider
+  on loopback that speaks Chat Completions and the Anthropic Messages API. It asserts what each mode puts
+  on the wire, that the key is only ever a header (never a body, and the process environment is never
+  sent), that only the built-in cases are sent, and every outcome: all modes passing, a mode failing at
+  its first bad run, a length stop that is not repaired, the one repair, a provider refusing a mode
+  (400), a call that times out, an injected instruction followed (recorded, not failed), the budget
+  (no pass for a mode it stopped, and never over it), 401, 403, 429, 500, a missing route, an outage, a
+  refused address, a cancel, and no key or provider message in any report.
+- Deliberate break caught: removing the `finish=length` rule fails the two tests that cover it.
+- The domain rules have property tests (a mode passes only when nothing is wrong; the chosen mode always
+  passed; the reasoning share stays between 0 and 1).
+- `docker build` succeeds, the unpacked root filesystem is **221.0 MB** (limit 250 MB), and inside the
+  distroless image the store (with graphile-worker) and the gateway import and `typescript` is absent.
+- **Not verified:** a real provider (the SDK's wire format is observed against a fake, so a provider that
+  rejects a strict JSON Schema keyword shows up as a failed mode only on a real probe); the Messages API
+  under `anthropic-version: 2026-10-21` (the SDK sends `2023-06-01`); the compose smoke test with the
+  `typescript`-free image (it runs in the CI `image` job).
+
 **WP 1-19-2 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 
 - `pnpm check` exited 0: typecheck, Biome, dependency rules (195 modules, 0 violations), licences, 768 unit tests, and 184 integration tests (26 files).
@@ -1096,8 +1150,13 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 - The store's new operations have their own integration tests (rename, status, key replacement with an
   atomic secret swap, soft delete, the refusal audit), and `doctor` has two (a mix of local, hosted,
   degraded, stale, and disabled providers).
-- **Not verified:** the same flows with a real provider and a real owner session in a browser; the CI
-  `image` job for this PR.
+- **CI on PR #30** (run [47642259600](https://github.com/PrakashSewani/jury-forge/actions/runs/47642259600),
+  head `feat/provider-api`): all five jobs passed on the second attempt. The first `pnpm check` failed
+  on `queue.int.test.ts`, "fences a live worker whose heartbeat went silent before its job runs
+  elsewhere" (ADR-0037, WP 1-10), which timed out at 120 s on a loaded runner. That PR did not touch
+  the queue, and the rerun passed, so it is a **flaky test, not fixed**: it should get its own look
+  before it hides a real fencing fault.
+- **Not verified:** the same flows with a real provider and a real owner session in a browser.
 
 **WP 1-19-1 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

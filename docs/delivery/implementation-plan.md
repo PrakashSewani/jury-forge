@@ -629,6 +629,17 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-19a-1 is written** (WP 1-19-2 merged in PR #30). WP 1-19a is two pull
+requests (owner, 2026-12-06): the engine (1-19a-1), then the store, routes, and gate (1-19a-2).
+- **Built (1-19a-1):** `domain` `probe.ts` (the judgement and the mode choice); `gateway/src/probe/`
+  (schema, three synthetic cases, an egress-backed `fetch`, the SDK model builders, one run in one mode,
+  the runner with the budget, fail-fast, and the estimate); the `ai` 7.1.1 dependencies; and the
+  Dockerfile's removal of `typescript` (the image is 221.0 MB).
+- **Carried to 1-19a-2:** `model_probes` writes and a `running` row; the routes and the estimate;
+  audit and the rate limit; the re-probe triggers; the binding gate. Q-054 holds the probe's numeric
+  defaults for the owner.
+- **Carried to 1-20:** `complete()` builds on `probeModel`, `egressFetch`, and the chosen mode.
+
 **Progress (2026-12-06): WP 1-19-2 is written** (WP 1-19-1 merged in PR #29).
 - **Built (1-19-2):** the add and change schemas (`contracts`); rename, status, key replacement, soft
   delete, verification, and the refusal audit (`store`); `ProviderService` and `/api/v1/providers`
