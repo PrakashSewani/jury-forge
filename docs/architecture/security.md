@@ -342,6 +342,15 @@ A single egress policy module decides whether a request may leave:
 - Per-tenant policy for local-only mode (no external providers).
 - Every blocked request is logged (without secrets) and audited when it matters.
 
+*As built (WP 1-18):* technical-approach §3.11 describes the module (`packages/gateway/src/egress/`).
+A blocked request raises `EgressRefusal` with a reason (`not_allowlisted`, `scheme_not_allowed`,
+`credentials_in_url`, `address_not_allowed`, `address_changed`, `dns_error`, `dns_empty`,
+`redirect_refused`, `too_many_redirects`) and the host, never a header or a body; the caller logs it
+and audits it when it matters. The SSRF corpus is `address.test.ts`, `policy.test.ts`, and
+`request.test.ts`: decimal, octal, and hex IP forms, IPv4 hidden in IPv6, metadata endpoints,
+userinfo and backslash tricks, mixed DNS answers, rebinding, redirects to private or other origins,
+size and time caps, and ADR-0030's list. Not covered: a proxy that resolves differently (above), and
+TLS itself (undici's defaults: certificates are verified).
 ## 9. Prompt and output safety
 
 - **Review instructions are read from the base SHA**, never the head branch (S11). A PR cannot

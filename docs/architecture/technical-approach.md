@@ -308,6 +308,33 @@ persisted result. Model access goes through our **provider gateway**, built on t
 - Keys are bound to their provider origin: the gateway refuses to send a key to any other origin.
 - Optional `HTTPS_PROXY`. Air-gapped installs are v1.1+.
 
+*As built (WP 1-18, `packages/gateway/src/egress/`; 2026-12-06):*
+- **Classes of address** (`address.ts`): `public`, `loopback`, `private`, `link_local`, `metadata`,
+  `special` (CGNAT, documentation, benchmarking, multicast, reserved, unspecified, 6to4, Teredo, and
+  IPv4-mapped IPv6 in any spelling), and `invalid`. The metadata endpoints are named, including
+  `fd00:ec2::254`, which sits inside private IPv6 space.
+- **Rules** (`policy.ts`): a *hosted* rule is one exact origin (scheme, host, port), HTTPS only, public
+  addresses only; a *local* rule (ADR-0030) is an origin plus the addresses saved with it: they may be
+  loopback, private, or public (public needs HTTPS), plain HTTP only when every one is loopback or
+  private, and link-local, metadata, and special never. `pinLocalOrigin` judges a `local` provider's
+  URL when it is saved, and refuses the instance itself (its listener ports on loopback or its own
+  addresses, and its own and the database's names).
+- **At connect time** (`guarded-lookup.ts`): the dispatcher's `connect.lookup` resolves the name and
+  returns it only when a rule for that host accepts *every* address, so the address checked is the
+  address connected to, and a rebinding answer is refused (`address_changed` for a `local` rule). An
+  IP-literal URL never reaches DNS, so it is judged before the request.
+- **The request** (`request.ts`): `createEgress({ rules }).request(url, init)` refuses a URL with
+  credentials, a scheme other than the rule's, and any origin not in the allowlist, before connecting.
+  It follows no redirect by default; with `redirects: n` it re-validates each hop as a new request,
+  drops credential headers when the origin changes, and never follows one from a `local` rule. It
+  caps time (default 10 s) and size (default 1 MiB, by declared length and while streaming).
+- **A refusal never carries a header or a body**: `EgressRefusal` has a reason, a host, and the
+  refused address or class. `onRefused` receives it for logging and audit.
+- **`HTTPS_PROXY`:** with a proxy the proxy resolves names, so this process resolves and judges the
+  addresses first (best effort: the answer the proxy gets could differ). `NO_PROXY` is not read.
+  Operators who need a hard guarantee leave the proxy unset.
+- The GitHub client (`apps/server/src/github-client.ts`) and the DNS check (`dns-check.ts`) use it.
+  Key-to-origin binding and the provider rules arrive with WP 1-19 and 1-20.
 ### 3.12 Observability — **pino + Prometheus + optional OpenTelemetry**
 
 - **pino 10.4.0 (MIT)** JSON logs, with redaction paths for tokens and keys; a request/turn/job ID

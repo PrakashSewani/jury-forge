@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-17b written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -17,20 +17,39 @@ one phase `in progress` and exactly one next action.
 
 ## Current handoff
 
-**Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-17a are merged (PRs #17–#26; 1-17a is merge
-`784bec2`). WP 1-17b (the in-image `doctor`) is written (below), which completes WP 1-17.
+**Phase:** 1b. **M1.2 (install and setup)** is built through WP 1-17 (PRs #17–#27; 1-17b is merge
+`00d31d1`); its exit, "clean-VM setup reaches claimed" with real github.com, is the owner action below.
+**M1.3 (providers and egress)** has started: WP 1-18, the egress module, is written (below).
 
-**Branch:** `feat/doctor` (WP 1-17b); it lands in `dev` through its pull request.
+**Branch:** `feat/egress` (WP 1-18); it lands in `dev` through its pull request.
 
-**Next action:** **M1.3, WP 1-18 (egress module)**, after 1-17b merges: the `undici` dispatcher with
-the allowlist, the DNS re-check, the private-range block, redirect re-checks, size and time caps, and
-`HTTPS_PROXY`; the pinned GitHub client then moves under it. Exit: the SSRF corpus passes. M1.2's
-remaining exit evidence is the owner action below.
+**Next action:** **WP 1-19, provider onboarding**, after 1-18 merges: add and verify a key (write-only,
+encrypted, bound to its origin), `/models` discovery with the catalog and registry enrichment, refresh,
+and deprecation; no free-text model; an invalid key stores nothing. It uses the egress module's
+`pinLocalOrigin` and rules, and the owner-only, re-authenticated, audited rule for `local` providers
+(ADR-0030). `provider-model-discovery.md` is the spec (approved for its MVP rows).
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-18 egress module)
+
+- **Built (`packages/gateway/src/egress/`):** the one outbound HTTP path.
+  - the class of an address (`public`, `loopback`, `private`, `link_local`, `metadata`, `special`),
+    with IPv4 hidden in IPv6 refused in any spelling and the cloud metadata endpoints named;
+  - hosted rules (an exact origin, HTTPS, public addresses) and local rules (ADR-0030: pinned
+    addresses, plain HTTP only on loopback or private, never link-local or metadata), and
+    `pinLocalOrigin`, which also refuses the instance itself;
+  - the address rule at connect time (undici's `connect.lookup`), so the address checked is the
+    address used, and a rebinding answer is refused;
+  - `createEgress().request`: no credentials in a URL, no redirect by default (re-validated hops when
+    asked; never from a `local` rule; credentials dropped across origins), 10 s and 1 MiB caps, and a
+    proxy path that judges the addresses first.
+  - The GitHub client and `dns-check.ts` use it; the `gateway` package is now built into the image.
+- **Changed:** `NO_PROXY` is no longer read; `HTTPS_PROXY` is the one proxy variable.
+- **Verified:** see "Verified this session (2026-12-06)" below; CI on PR #28 is green.
+- **Docs:** technical-approach §3.11 and `security.md` §8 (as built), and the plan.
 
 ### Landed this session (2026-12-06, WP 1-17b in-image doctor)
 
@@ -1000,6 +1019,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-18 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (170 modules, 0 violations), licences,
+  577 unit tests (165 in `gateway`), and 134 integration tests. A first run failed the dependency
+  rules because the gateway's test imports `fast-check` without declaring it; it is now a dev
+  dependency of the package.
+- The SSRF corpus: address classes (with properties: an IPv4 address in an IPv6 wrapper is never
+  public; no address in 10/8, 172.16/12, 192.168/16, or 127/8 is public), the allowlist against URL
+  tricks (userinfo, backslash, fragments, decimal/octal/hex IPs, trailing dots, another port or
+  scheme), hosted and local address rules including ADR-0030's list, live loopback servers (size by
+  declared length and by streaming, time, an abort signal, a refused connection, a redirect from a
+  `local` rule), `MockAgent` for hosted redirects (re-validation, credentials dropped across origins,
+  loops, method and body rules), the proxy path, and the guarded lookup for rebinding.
+- `docker build` of the image succeeds with the new package, and `@jury-forge/gateway` imports inside
+  the distroless runtime.
+- **CI on PR #28** (run [47625198236](https://github.com/PrakashSewani/jury-forge/actions/runs/47625198236),
+  head `6aabdc1`): all five jobs passed, so the image builds with the new package, passes its size gate,
+  and the smoke test (GitHub calls now go through the egress module) is green on amd64 and arm64.
+- **Not verified:** the proxy path against a real proxy; TLS to a `local` server with a private CA.
 
 **WP 1-17b locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

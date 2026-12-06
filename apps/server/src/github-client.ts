@@ -13,12 +13,24 @@
 // WP 1-18 moves this under the general egress dispatcher; WP 1-24 adds Octokit behind the forge
 // adapter.
 
-import { type Dispatcher, EnvHttpProxyAgent, request } from 'undici';
+import {
+  createEgress,
+  type Egress,
+  EgressRefusal,
+  type EgressRule,
+  EgressTransportError,
+} from '@jury-forge/gateway';
 
 export const GITHUB_API = 'https://api.github.com';
 export const GITHUB_WEB = 'https://github.com';
 export const MAX_RESPONSE_BYTES = 1024 * 1024;
 export const REQUEST_TIMEOUT_MS = 10_000;
+
+/** The only origins the setup calls may reach: hosted rules, so HTTPS and public addresses only. */
+export const GITHUB_RULES: readonly EgressRule[] = [
+  { kind: 'hosted', origin: GITHUB_API },
+  { kind: 'hosted', origin: GITHUB_WEB },
+];
 
 export interface GithubResponse {
   status: number;
@@ -37,20 +49,25 @@ export class GithubUnreachableError extends Error {
   override name = 'GithubUnreachableError';
 }
 
-/** A transport over undici, limited to `allowedOrigins`. Tests pass a local origin. */
+/**
+ * A transport over the egress module (WP 1-18): the one outbound path, with the allowlist, the
+ * address rule at connect time, no redirects, a 10 s cap, and a 1 MiB cap. Tests pass an `egress`
+ * with a local rule. `HTTPS_PROXY` is the proxy when set; `NO_PROXY` is not read.
+ */
 export function createGithubTransport(
-  options: { allowedOrigins?: readonly string[]; dispatcher?: Dispatcher } = {},
+  options: { egress?: Egress; env?: Readonly<Record<string, string | undefined>> } = {},
 ): GithubTransport {
-  const allowed = new Set(options.allowedOrigins ?? [GITHUB_API, GITHUB_WEB]);
-  const dispatcher = options.dispatcher ?? new EnvHttpProxyAgent();
+  const env = options.env ?? process.env;
+  const egress =
+    options.egress ??
+    createEgress({
+      rules: GITHUB_RULES,
+      proxyUrl: env['HTTPS_PROXY'] ?? env['https_proxy'] ?? null,
+    });
   return async ({ method, url, headers, json }) => {
-    const target = new URL(url);
-    if (!allowed.has(target.origin) || target.username !== '' || target.password !== '') {
-      throw new GithubUnreachableError(`Refused: ${target.origin} is not a GitHub origin.`);
-    }
-    let response: Dispatcher.ResponseData;
+    let answer: Awaited<ReturnType<Egress['request']>>;
     try {
-      response = await request(target, {
+      answer = await egress.request(url, {
         method,
         headers: {
           accept: 'application/vnd.github+json',
@@ -60,28 +77,26 @@ export function createGithubTransport(
           ...headers,
         },
         ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-        dispatcher,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        maxBytes: MAX_RESPONSE_BYTES,
       });
     } catch (error) {
-      throw new GithubUnreachableError(`GitHub did not answer: ${errorCode(error)}`);
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      for await (const chunk of response.body) {
-        size += (chunk as Buffer).length;
-        if (size > MAX_RESPONSE_BYTES) {
-          response.body.destroy();
-          throw new GithubUnreachableError('GitHub sent more than 1 MiB.');
-        }
-        chunks.push(chunk as Buffer);
+      if (error instanceof EgressRefusal) {
+        const origin = safeOrigin(url);
+        throw new GithubUnreachableError(
+          error.reason === 'not_allowlisted'
+            ? `Refused: ${origin} is not a GitHub origin.`
+            : `Refused: ${origin} (${error.reason}).`,
+        );
       }
-    } catch (error) {
-      if (error instanceof GithubUnreachableError) throw error;
-      throw new GithubUnreachableError(`GitHub's answer was cut off: ${errorCode(error)}`);
+      if (error instanceof EgressTransportError) {
+        if (error.code === 'too_large')
+          throw new GithubUnreachableError('GitHub sent more than 1 MiB.');
+        throw new GithubUnreachableError(`GitHub did not answer: ${error.detail ?? error.code}`);
+      }
+      throw error;
     }
-    const text = Buffer.concat(chunks).toString('utf8');
+    const text = answer.body.toString('utf8');
     let body: unknown = null;
     if (text !== '') {
       try {
@@ -90,15 +105,17 @@ export function createGithubTransport(
         body = null;
       }
     }
-    return { status: response.statusCode, body };
+    return { status: answer.status, body };
   };
 }
 
-function errorCode(error: unknown): string {
-  const code = (error as { code?: unknown; name?: unknown } | null)?.code;
-  if (typeof code === 'string') return code;
-  const name = (error as { name?: unknown } | null)?.name;
-  return typeof name === 'string' ? name : 'unknown';
+/** An origin for a message, or a placeholder when the URL does not parse. */
+function safeOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return 'that URL';
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

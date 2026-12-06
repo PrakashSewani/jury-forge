@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Agent } from 'undici';
+import { createEgress } from '@jury-forge/gateway';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   convertManifest,
@@ -313,8 +313,11 @@ describe('the pinned transport', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  const transport = () =>
-    createGithubTransport({ allowedOrigins: [origin], dispatcher: new Agent() });
+  // The test server is plain HTTP on loopback: a `local` rule pinned to it (ADR-0030), the way the
+  // egress module allows any origin that is not GitHub.
+  const egressFor = (target: string) =>
+    createEgress({ rules: [{ kind: 'local', origin: target, addresses: ['127.0.0.1'] }] });
+  const transport = () => createGithubTransport({ egress: egressFor(origin) });
 
   it('sends GitHub headers with a generic User-Agent and parses JSON', async () => {
     expect(await transport()({ method: 'GET', url: `${origin}/app`, headers: {} })).toEqual({
@@ -378,7 +381,7 @@ describe('the pinned transport', () => {
     await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
     const dead = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
     await new Promise((resolve) => closed.close(resolve));
-    const t = createGithubTransport({ allowedOrigins: [dead], dispatcher: new Agent() });
+    const t = createGithubTransport({ egress: egressFor(dead) });
     await expect(t({ method: 'GET', url: `${dead}/app`, headers: {} })).rejects.toThrow(
       /did not answer: ECONNREFUSED/,
     );
