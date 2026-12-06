@@ -18,6 +18,7 @@ export {
   type ForgeAdapter,
   ForgeError,
   type ForgeErrorCode,
+  type ForgePermission,
   type ForgeRepo,
   type PublishedReview,
   type PullRef,

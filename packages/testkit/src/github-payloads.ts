@@ -33,7 +33,7 @@ export function pullRequest(over: Record<string, unknown> = {}) {
       ref: 'feature',
       repo: { id: 4242, fork: false },
     },
-    base: { sha: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d', ref: 'main' },
+    base: { sha: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d', ref: 'main', repo: { id: 4242 } },
     ...over,
   };
 }
@@ -69,7 +69,12 @@ export function checkRunRequestedAction(identifier: string, over: { pulls?: unkn
       head_sha: '9f1c2a7d3e4b5a6c7d8e9f0a1b2c3d4e5f6a7b8c',
       started_at: NOW_ISO,
       pull_requests: over.pulls ?? [
-        { number: 7, id: 1, head: { sha: '9f1c2a7' }, base: { ref: 'main' } },
+        {
+          number: 7,
+          id: 1,
+          head: { sha: '9f1c2a7', repo: { id: 4242 } },
+          base: { ref: 'main', repo: { id: 4242 } },
+        },
       ],
     },
     repository: REPO,
@@ -100,6 +105,10 @@ export function issueComment(
     body?: string;
     action?: string;
     sender?: Record<string, unknown>;
+    /** The pull request's author (`issue.user`). */
+    prAuthor?: string;
+    /** The id of the GitHub App the comment was made through. */
+    viaApp?: number;
   } = {},
 ) {
   const onPr = over.onPullRequest ?? true;
@@ -108,6 +117,7 @@ export function issueComment(
     issue: {
       number: 7,
       title: 'x',
+      user: { login: over.prAuthor ?? 'octocat', type: 'User' },
       ...(onPr
         ? { pull_request: { url: 'https://api.github.com/repos/acme/orders/pulls/7' } }
         : {}),
@@ -117,6 +127,9 @@ export function issueComment(
       body: over.body ?? 'Could you check the tenant filter?',
       author_association: over.association ?? 'MEMBER',
       updated_at: NOW_ISO,
+      ...(over.viaApp === undefined
+        ? {}
+        : { performed_via_github_app: { id: over.viaApp, slug: 'x' } }),
     },
     repository: REPO,
     installation: INSTALLATION,

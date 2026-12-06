@@ -28,6 +28,7 @@ function adapter(over: Partial<Record<keyof ForgeAdapter, () => Promise<unknown>
     return over[name] === undefined ? value : over[name]();
   };
   const a = {
+    getCollaboratorPermission: make('getCollaboratorPermission', 'write'),
     getPullRequest: make('getPullRequest', {}),
     getDiff: make('getDiff', ''),
     getFile: make('getFile', null),
@@ -54,7 +55,8 @@ describe('createPacedForge', () => {
     await forge.getFile(repo, 'a', 'b');
     await forge.findReviewByExternalId(ref, 'x');
     await forge.listReviewThreads(ref);
-    expect(log).toHaveLength(5);
+    await forge.getCollaboratorPermission(repo, 'octocat');
+    expect(log).toHaveLength(6);
     expect(calls).toEqual([]);
   });
 

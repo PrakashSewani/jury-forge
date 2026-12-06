@@ -227,6 +227,13 @@ resolution: suggest                              # suggest | auto | off
 | `pull_request` closed/merged | Archive the session. |
 | `push` to default branch | **v1.1:** update the repo graph, not the PR session (an App event expansion). |
 
+*As built (WP 1-26):* who may trigger and the loop budgets of ADR-0024 sections 1 and 2 are code in `domain`
+(`decideTrigger`, `decideBudget`, `handOffMessage`) with the server's side in `trigger-gate.ts`; the webhook
+intents carry the sender's id and type, the pull request's author, whether the head is a fork, and the App
+a comment came through. The worker evaluates every review request. A reply is evaluated by `evaluateReply`
+once the reply turn (WP 1-36) knows the thread and whether the comment mentions the product, because the
+webhook alone cannot say. Security.md T-05, T-10, and T-11 hold the rules.
+
 ## 4. The agent turn
 
 A turn is a bounded unit of work. It is durable, retryable, and idempotent.

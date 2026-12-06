@@ -156,7 +156,12 @@ export class ForgeError extends Error {
   }
 }
 
+/** What the host says a user may do in a repository (`none` when they have no access). */
+export type ForgePermission = 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none';
+
 export interface ForgeAdapter {
+  /** A user's permission in a repository: the safety core's check for who may ask for a review. */
+  getCollaboratorPermission(repo: ForgeRepo, login: string): Promise<ForgePermission>;
   getPullRequest(ref: PullRef): Promise<PullRequestInfo>;
   /** The unified diff of the pull request at its head. */
   getDiff(ref: PullRef): Promise<string>;

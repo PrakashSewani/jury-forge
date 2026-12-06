@@ -6,7 +6,15 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const repo = { externalId: 4242, fullName: 'acme/orders', private: true, defaultBranch: 'main' };
-const base = { installationId: 11, repo, prNumber: 7, sender: { login: 'octocat', type: 'User' } };
+const sender = { login: 'octocat', type: 'User', id: 583231 };
+const base = {
+  installationId: 11,
+  repo,
+  prNumber: 7,
+  sender,
+  prAuthor: 'octocat',
+  fromFork: false,
+};
 const SHA = '9f1c2a7d3e4b5a6c7d8e9f0a1b2c3d4e5f6a7b8c';
 
 describe('which events start a review', () => {
@@ -27,6 +35,8 @@ describe('which events start a review', () => {
       via: 'check_run',
       headSha: SHA,
       ...base,
+      // A Check Run's pull request names no author.
+      prAuthor: null,
     });
   });
 
@@ -313,5 +323,77 @@ describe('the replay window', () => {
     expect(isStale(at(WEBHOOK_MAX_AGE_MS + 1), now)).toBe(true);
     expect(isStale(at(-60_000), now)).toBe(false);
     expect(isStale(null, now)).toBe(false);
+  });
+});
+
+describe('the facts the safety core reads (WP 1-26)', () => {
+  const head = (repo: unknown) => ({
+    sha: SHA,
+    ref: 'feature',
+    ...(repo === undefined ? {} : { repo }),
+  });
+
+  it('tells a fork from a branch, and says nothing when the payload does not', () => {
+    const fork = (pr: Record<string, unknown>) =>
+      (
+        intentOf(
+          'pull_request',
+          p.pullRequestEvent('labeled', { label: 'jury:pr-review', pr }),
+        ) as { fromFork: boolean | null }
+      ).fromFork;
+    expect(fork({})).toBe(false);
+    expect(fork({ head: head({ id: 999, fork: true }) })).toBe(true);
+    // A deleted fork leaves a null head repository: it was a fork.
+    expect(fork({ head: head(null) })).toBe(true);
+    expect(fork({ head: head(undefined) })).toBeNull();
+    expect(fork({ base: { ref: 'main' } })).toBeNull();
+    expect(fork({ head: head({ fork: true }) })).toBeNull();
+  });
+
+  it('reads a Check Run’s fork from its pull request, never from a name', () => {
+    const run = p.checkRunRequestedAction('review', {
+      pulls: [
+        { number: 7, head: { sha: 'a', repo: { id: 1 } }, base: { ref: 'main', repo: { id: 2 } } },
+      ],
+    });
+    expect(intentOf('check_run', run)).toMatchObject({ fromFork: true });
+  });
+
+  it('carries the sender’s id and type, and the pull request’s author', () => {
+    const intent = intentOf(
+      'pull_request',
+      p.pullRequestEvent('labeled', {
+        label: 'jury:pr-review',
+        sender: { login: 'maint', id: 5, type: 'User' },
+        pr: { user: { login: 'someone-else' } },
+      }),
+    );
+    expect(intent).toMatchObject({
+      sender: { login: 'maint', id: 5, type: 'User' },
+      prAuthor: 'someone-else',
+    });
+  });
+
+  it('reads the author of a commented pull request from the issue, and the App a comment came through', () => {
+    expect(intentOf('issue_comment', p.issueComment({ prAuthor: 'contrib' }))).toMatchObject({
+      kind: 'reply',
+      prAuthor: 'contrib',
+      fromFork: null,
+      performedViaAppId: null,
+    });
+    expect(intentOf('issue_comment', p.issueComment({ viaApp: 9001 }))).toMatchObject({
+      performedViaAppId: 9001,
+    });
+    expect(intentOf('pull_request_review_comment', p.reviewComment())).toMatchObject({
+      performedViaAppId: null,
+    });
+  });
+
+  it('a sender with no numeric id has a null id, never a guess', () => {
+    const payload = p.pullRequestEvent('labeled', {
+      label: 'jury:pr-review',
+      sender: { id: 'not-a-number' },
+    });
+    expect(intentOf('pull_request', payload)).toMatchObject({ sender: { id: null } });
   });
 });

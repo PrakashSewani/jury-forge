@@ -95,6 +95,29 @@ export function createGithubForge(options: GithubForgeOptions): ForgeAdapter {
   }
 
   return {
+    async getCollaboratorPermission(repo, login) {
+      try {
+        const { data } = await as(repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/collaborators/{username}/permission', {
+            ...repoParams(repo),
+            username: login,
+            headers: { authorization },
+          }),
+        );
+        // `role_name` keeps `maintain` and `triage`, which the older `permission` field folds into
+        // `write` and `read`. A value this product does not know grants nothing.
+        const role = (data as { role_name?: string }).role_name ?? data.permission;
+        return (
+          (['admin', 'maintain', 'write', 'triage', 'read'] as const).find((r) => r === role) ??
+          'none'
+        );
+      } catch (error) {
+        // GitHub answers 404 for a user who is not a collaborator on a private repository.
+        if (error instanceof ForgeError && error.code === 'not_found') return 'none';
+        throw error;
+      }
+    },
+
     async getPullRequest(ref) {
       const { data } = await as(ref.repo.installationId, (authorization) =>
         octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {

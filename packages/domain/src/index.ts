@@ -94,6 +94,25 @@ export {
   StepFailure,
 } from './retry-policy.ts';
 export {
+  type BudgetCounts,
+  type BudgetDecision,
+  type BudgetLimit,
+  decideBudget,
+  decideTrigger,
+  handOffMessage,
+  isSelf,
+  MAX_AGENT_REPLIES_PER_THREAD,
+  MAX_REPLY_TURNS_PER_USER_PER_HOUR,
+  MAX_TURNS_PER_SESSION_GENERATION,
+  type RepoPermission,
+  type SelfIdentity,
+  type SkipReason,
+  type TriggerActor,
+  type TriggerDecision,
+  type TriggerFacts,
+  type TriggerKind,
+} from './safety.ts';
+export {
   acceptsBootstrapToken,
   BOOTSTRAP_TOKEN_TTL_MS,
   canTransition,

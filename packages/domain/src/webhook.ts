@@ -21,6 +21,8 @@ export interface Sender {
   login: string;
   /** `User`, `Bot`, `Organization`, or another GitHub account type. */
   type: string;
+  /** The account's numeric id, when the payload had it. */
+  id: number | null;
 }
 
 interface PullRequestFacts {
@@ -28,6 +30,10 @@ interface PullRequestFacts {
   repo: RepoRef;
   prNumber: number;
   sender: Sender;
+  /** The pull request's author, when the payload named it. */
+  prAuthor: string | null;
+  /** True when the head is in another repository; null when the payload did not say. */
+  fromFork: boolean | null;
 }
 
 export type WebhookIntent =
@@ -49,6 +55,8 @@ export type WebhookIntent =
       commentId: number | null;
       /** GitHub's `author_association` of the author: the safety core's input. */
       association: string | null;
+      /** The id of the GitHub App the comment was made through, when it was made through one. */
+      performedViaAppId: number | null;
     } & PullRequestFacts)
   | {
       kind: 'installation_changed';
@@ -90,11 +98,31 @@ function repoOf(value: unknown): RepoRef | null {
 function senderOf(value: unknown): Sender | null {
   const sender = obj(value);
   const login = str(sender?.['login']);
-  return sender === null || login === null ? null : { login, type: str(sender['type']) ?? 'User' };
+  return sender === null || login === null
+    ? null
+    : { login, type: str(sender['type']) ?? 'User', id: num(sender['id']) };
+}
+
+/** Whether a pull request's head repository is not its base repository; null when it cannot be told. */
+function forkOf(pr: Json | null): boolean | null {
+  const head = obj(pr?.['head']);
+  const base = obj(pr?.['base']);
+  if (head === null || base === null) return null;
+  const baseId = num(obj(base['repo'])?.['id']);
+  if (baseId === null) return null;
+  // A deleted fork leaves a null head repository: it was a fork.
+  if (head['repo'] === null) return true;
+  const headId = num(obj(head['repo'])?.['id']);
+  return headId === null ? null : headId !== baseId;
 }
 
 /** The facts every pull-request-shaped intent needs, or the reason there are none. */
-function facts(payload: Json, prNumber: number | null): PullRequestFacts | string {
+function facts(
+  payload: Json,
+  prNumber: number | null,
+  pr: Json | null = null,
+  authorOf: Json | null = pr,
+): PullRequestFacts | string {
   const installationId = num(obj(payload['installation'])?.['id']);
   const repo = repoOf(payload['repository']);
   const sender = senderOf(payload['sender']);
@@ -102,7 +130,14 @@ function facts(payload: Json, prNumber: number | null): PullRequestFacts | strin
   if (repo === null) return 'no_repository';
   if (sender === null) return 'no_sender';
   if (prNumber === null) return 'no_pull_request';
-  return { installationId, repo, prNumber, sender };
+  return {
+    installationId,
+    repo,
+    prNumber,
+    sender,
+    prAuthor: str(obj(authorOf?.['user'])?.['login']),
+    fromFork: forkOf(pr),
+  };
 }
 
 /** Maps one delivery to its intent. Never throws. */
@@ -118,7 +153,7 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
 
     case 'pull_request': {
       const pr = obj(payload['pull_request']);
-      const f = facts(payload, num(payload['number']) ?? num(pr?.['number']));
+      const f = facts(payload, num(payload['number']) ?? num(pr?.['number']), pr);
       if (typeof f === 'string') return ignored(f);
       const headSha = str(obj(pr?.['head'])?.['sha']);
       const draft = pr?.['draft'] === true;
@@ -148,7 +183,7 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
       const pulls = Array.isArray(run?.['pull_requests'])
         ? (run['pull_requests'] as unknown[])
         : [];
-      const f = facts(payload, num(obj(pulls[0])?.['number']));
+      const f = facts(payload, num(obj(pulls[0])?.['number']), obj(pulls[0]));
       if (typeof f === 'string') return ignored(f);
       return { kind: 'review_requested', via: 'check_run', headSha: str(run?.['head_sha']), ...f };
     }
@@ -160,7 +195,7 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
       const pulls = Array.isArray(suite?.['pull_requests'])
         ? (suite['pull_requests'] as unknown[])
         : [];
-      const f = facts(payload, num(obj(pulls[0])?.['number']));
+      const f = facts(payload, num(obj(pulls[0])?.['number']), obj(pulls[0]));
       if (typeof f === 'string') return ignored(f);
       return { kind: 'pr_opened', headSha: str(suite?.['head_sha']), draft: false, ...f };
     }
@@ -175,7 +210,7 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
       if (event === 'issue_comment' && obj(issue?.['pull_request']) === null)
         return ignored('comment_on_issue');
       const pr = obj(payload['pull_request']);
-      const f = facts(payload, num(pr?.['number']) ?? num(issue?.['number']));
+      const f = facts(payload, num(pr?.['number']) ?? num(issue?.['number']), pr, pr ?? issue);
       if (typeof f === 'string') return ignored(f);
       const comment = obj(payload['comment']) ?? obj(payload['review']);
       if (str(comment?.['body']) === null && event === 'pull_request_review')
@@ -191,6 +226,7 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
         commentId: num(comment?.['id']),
         association:
           str(comment?.['author_association']) ?? str(obj(pr?.['user'])?.['author_association']),
+        performedViaAppId: num(obj(comment?.['performed_via_github_app'])?.['id']),
         ...f,
       };
     }

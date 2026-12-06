@@ -76,6 +76,8 @@ export interface FakeGithubApi {
   readonly pulls: Map<number, FakePull>;
   files: Map<string, FakeFile>;
   checkRuns: Record<string, unknown>[];
+  /** Repository roles by login; a login not listed is not a collaborator (404, as on a private repository). */
+  roles: Map<string, string>;
   reviews: { id: number; pull: number; body: string; commitId: string }[];
   comments: Comment[];
   threads: Thread[];
@@ -95,6 +97,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     pulls: new Map<number, FakePull>(),
     files: new Map<string, FakeFile>(),
     checkRuns: [] as Record<string, unknown>[],
+    roles: new Map<string, string>(),
     reviews: [] as FakeGithubApi['reviews'],
     comments: [] as Comment[],
     threads: [] as Thread[],
@@ -207,6 +210,15 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
           .toString('base64')
           .replace(/(.{60})/g, '$1\n'),
       });
+    }
+
+    r = /^\/collaborators\/([^/]+)\/permission$/.exec(rest);
+    if (method === 'GET' && r !== null) {
+      const role = state.roles.get(decodeURIComponent(r[1] as string));
+      if (role === undefined) return send(404, { message: 'Not Found' });
+      // GitHub's older `permission` field folds maintain into write and triage into read.
+      const folded = role === 'maintain' ? 'write' : role === 'triage' ? 'read' : role;
+      return send(200, { permission: folded, role_name: role, user: { login: r[1] } });
     }
 
     if (method === 'POST' && rest === '/check-runs') {
@@ -414,6 +426,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     pulls: state.pulls,
     files: state.files,
     checkRuns: state.checkRuns,
+    roles: state.roles,
     reviews: state.reviews,
     comments: state.comments,
     threads: state.threads,
@@ -460,6 +473,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       state.reviews.length = 0;
       state.comments.length = 0;
       state.threads.length = 0;
+      state.roles.clear();
       state.pulls.clear();
       state.files.clear();
       state.valid.clear();

@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-26 is written** (WP 1-25 merged in PR #37).
+- **Built:** the trigger rules and budgets (`domain`); the permission lookup (`forge`); migration 0015 and the
+  budget counts (`store`); the evaluator and the worker's listener (`apps/server`).
+- **The exit:** the abuse corpus passes (non-collaborator, bot, self, and fork start no turn), with an audit row
+  for each refusal.
+- **Carried forward:** WP 1-26a turns `onAdmitted` into a session and a turn; WP 1-36 calls `evaluateReply` with
+  the thread and mention check, records a budget stop with `recordBudgetStop`, and posts the hand-off message.
+
 **Progress (2026-12-06): WP 1-25 is written** (WP 1-24 merged in PR #36).
 - **Built:** the durable write gate (migration 0014, `store`); `writeBackoffSeconds` (`domain`); the paced
   adapter and `publishReviewOnce` (`forge`); the `publish.github` job around a pipeline-supplied step
