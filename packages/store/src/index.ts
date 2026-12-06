@@ -218,6 +218,7 @@ export {
   HOUR_MS,
   readBudgetCounts,
   recordBudgetStop,
+  suppressedFingerprints,
 } from './safety.ts';
 export {
   type Actor,

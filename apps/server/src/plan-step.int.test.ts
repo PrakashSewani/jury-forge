@@ -2,11 +2,14 @@
 // ignored. The `fetch` step runs through the real turn runner on PostgreSQL 17, the real GitHub adapter,
 // and the fake GitHub API: the diff is kept as an artefact, the instruction files and the repository
 // config are read at the base commit, and not one request names the head commit's contents.
-import { intentOf, type WebhookIntent } from '@jury-forge/domain';
+import type { ModelGateway } from '@jury-forge/contracts';
+import { groundFileOf, groundFinding, intentOf, type WebhookIntent } from '@jury-forge/domain';
 import { createGithubForge, createInstallationTokens } from '@jury-forge/forge';
 import {
   buildJurorPrompt,
   createFetchStep,
+  createGroundStep,
+  createJurorStep,
   createPlanStep,
   createPromptStep,
   parseBlocks,
@@ -32,6 +35,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   budgetLoaderFor,
   diffStoreFor,
+  groundLookupsFor,
   reviewerLoaderFor,
   targetLoaderFor,
 } from './fetch-wiring.ts';
@@ -225,6 +229,8 @@ async function world(
     api,
     turnId: started.turnId,
     runIt,
+    steps,
+    forge,
     stop: async () => {
       await api.stop();
       await store.destroy();
@@ -417,6 +423,177 @@ describe.runIf(runtime)('the plan step (WP 1-30)', () => {
     } finally {
       await benign.stop();
       await hostile.stop();
+    }
+  });
+
+  it('GROUND: the juror’s proposals are checked against the diff; the invented are dropped, the off-by-lines moved, repeats merged, and a dismissed fingerprint held back', async () => {
+    const diff = [
+      'diff --git a/src/orders.ts b/src/orders.ts',
+      '--- a/src/orders.ts',
+      '+++ b/src/orders.ts',
+      '@@ -1 +1,5 @@',
+      '-old',
+      '+const first = load(id);',
+      '+const value = compute(input);',
+      '+const second = save(value);',
+      '+const third = emit(second);',
+      '+return third;',
+      '',
+    ].join('\n');
+    const w = await world(diff);
+    try {
+      const repo = await w.store
+        .forOrg(w.orgId)
+        .selectFrom('repositories')
+        .select('id')
+        .executeTakeFirstOrThrow();
+      const evidence = 'const value = compute(input);';
+      const real = {
+        file: 'src/orders.ts',
+        line: 2,
+        severity: 'high',
+        category: 'correctness',
+        title: 'Input is not validated',
+        body: 'compute() trusts input.',
+        evidence,
+        confidence: 0.8,
+      };
+      const answer = {
+        summary: 'Several things.',
+        findings: [
+          real,
+          { ...real, line: 5, title: 'Same thing, off by lines', severity: 'medium' },
+          {
+            ...real,
+            title: 'Invented',
+            evidence: 'const neverWritten = elsewhere(42);',
+            category: 'security',
+          },
+          { ...real, file: 'src/other.ts', title: 'Not a file the reviewer saw' },
+          { ...real, title: 'Same code, another category', category: 'security' },
+        ],
+      };
+      const gateway: ModelGateway = {
+        async complete(input) {
+          return {
+            output: input.schema.parse(answer),
+            mode: 'tool',
+            endpoint: 'chat',
+            modelId: 'm',
+            finishReason: 'stop',
+            usage: { input: 900, output: 200, reasoning: null, cacheRead: null },
+            latencyMs: 5,
+            repaired: false,
+            redactions: { total: 0, byRule: {} },
+            artefactIds: [],
+          } as never;
+        },
+      };
+      const diffs = diffStoreFor(w.store);
+      const steps = [
+        ...w.steps,
+        createJurorStep({ diffs, loadReviewer: reviewerLoaderFor(w.store), gateway }),
+        createGroundStep({ diffs, ...groundLookupsFor(w.store) }),
+      ];
+      const outcome = await runTurn({
+        store: createTurnStore(w.store),
+        orgId: w.orgId,
+        turnId: w.turnId,
+        steps,
+        attempt: 1,
+        maxAttempts: 3,
+        signal: new AbortController().signal,
+      });
+      expect(outcome).toMatchObject({ status: 'completed' });
+      const out = await outputOf(w, 'ground');
+      expect(out['counts']).toEqual({
+        proposed: 5,
+        grounded: 2,
+        suppressed: 0,
+        dropped: 2,
+        merged: 1,
+      });
+      expect(
+        out['dropped'].map((d: { index: number; reason: string }) => [d.index, d.reason]),
+      ).toEqual([
+        [2, 'evidence_not_found'],
+        [3, 'file_not_reviewed'],
+      ]);
+      // The line-4 finding is the same code as the line-2 one: moved to where its evidence is, then merged, keeping the high one.
+      expect(out['merged']).toEqual([{ kept: 0, dropped: 1 }]);
+      expect(
+        out['grounded'].map((g: { index: number; category: string; line: number }) => [
+          g.index,
+          g.category,
+          g.line,
+        ]),
+      ).toEqual([
+        [0, 'correctness', 2],
+        [4, 'security', 2],
+      ]);
+
+      // A human has dismissed the first on this pull request: a second review does not raise it again.
+      const first = out['grounded'][0];
+      const expected = groundFinding(
+        { index: 0, ...real } as never,
+        new Map([['src/orders.ts', groundFileOf(diff)]]),
+        repo.id,
+      );
+      expect(expected.ok && expected.finding.fingerprint).toBe(first.fingerprint);
+      const session = await w.store
+        .forOrg(w.orgId)
+        .selectFrom('pr_sessions')
+        .select('id')
+        .executeTakeFirstOrThrow();
+      const version = await w.store
+        .forOrg(w.orgId)
+        .selectFrom('reviewer_versions')
+        .select('id')
+        .executeTakeFirstOrThrow();
+      await w.store
+        .forOrg(w.orgId)
+        .insertInto('session_findings', {
+          session_id: session.id,
+          turn_id: w.turnId,
+          reviewer_version_id: version.id,
+          fingerprint: first.fingerprint,
+          category: 'correctness',
+          severity: 'high',
+          file: 'src/orders.ts',
+          line: 2,
+          status: 'dismissed',
+        })
+        .execute();
+      await w.store
+        .forOrg(w.orgId)
+        .deleteFrom('turn_steps')
+        .where('turn_id', '=', w.turnId)
+        .where('step', '=', 'ground')
+        .execute();
+      await w.store
+        .forOrg(w.orgId)
+        .update('session_turns', { status: 'running', finished_at: null })
+        .where('id', '=', w.turnId)
+        .execute();
+      await runTurn({
+        store: createTurnStore(w.store),
+        orgId: w.orgId,
+        turnId: w.turnId,
+        steps,
+        attempt: 2,
+        maxAttempts: 3,
+        signal: new AbortController().signal,
+      });
+      const again = await outputOf(w, 'ground');
+      expect(
+        again['suppressed'].map((x: { fingerprint: string; reason: string }) => [
+          x.fingerprint,
+          x.reason,
+        ]),
+      ).toEqual([[first.fingerprint, 'dismissed']]);
+      expect(again['grounded'].map((g: { index: number }) => g.index)).toEqual([4]);
+    } finally {
+      await w.stop();
     }
   });
 });

@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-31 merged; WP 1-32 written; 1-33 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-32 merged; WP 1-33 written; 1-34 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,17 +23,17 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/juror-step` (WP 1-32); it lands in `dev` through its pull request.
+**Branch:** `feat/ground-fingerprint` (WP 1-33); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 35 of 51 work packages are done after this PR; 16 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 36 of 51 work packages are done after this PR; 15 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-33, ground and fingerprint**: code checks each proposed finding against the commit (the file and line are in the
-diff at the head SHA, the evidence matches the code, normalised), computes the `anchor_hash` and the fingerprint (ADR-0024 §4:
-`sha256(repo_id, rule_category, normalised_path, anchor_hash)`), and suppresses a finding already resolved `wrong` or `won't fix` on this pull
-request. A finding that does not ground is dropped with a recorded reason, never posted. Its exit: fingerprints are stable under whitespace
-changes (a property test). Then 1-34 (publish: a single review with inline comments, the coverage line, the Check Run's completion, and the first
-time the turn gets its job).
+**Next action:** **WP 1-34, publish** (the last step of M1.5, and the milestone's exit): one review with inline comments within GitHub's limits,
+compact provenance, the coverage line (`coverage_line` and `clean_wording` from the plan: a partial review says so first and is never a clean one), and the
+Check Run's completion, **idempotent on a retry** (`publishReviewOnce`, the review's own id). It also does what the earlier steps wait for: it writes the
+`session_findings` rows and the `coverage_manifests` row, registers the turn's job with the steps `fetch`, `plan`, `prompt`, `juror`, `ground`, `publish`, enqueues
+it (a routed turn is queued today and has no job), and drives the Check Run's phases between steps. Its exit is a real review on a test repository, which needs the
+owner's GitHub App and a provider key.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -42,6 +42,16 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-33 ground and fingerprint)
+
+- **Built:** `groundFinding`, `mergeByFingerprint`, `suggestionApplies`, `newSideHunks`, and `fingerprint`/`anchorHash` (`domain`, pure); the `ground`
+  step (`packages/pipeline`): every proposed finding is checked against the stored diff, dropped with a reason or moved to where its evidence is, given its
+  identity by code, merged with repeats, and held back if this pull request already dismissed it; `suppressedFingerprints` (`store`); `groundLookupsFor`
+  (`apps/server`).
+- **Found and fixed:** the fingerprint's separator was not collision-free (two different tuples could hash alike); it is now a JSON encoding.
+- **Not yet:** publishing the grounded findings, writing `session_findings`, and the job that runs the steps (WP 1-34).
+- **Open question:** Q-068.
 
 ### Landed this session (2026-12-07, WP 1-32 juror step)
 
@@ -1295,6 +1305,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-33 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (317 modules, 0 violations), licences, 1363 unit
+  tests, and 327 integration tests (41 files).
+- Unit: the new side of a patch (numbers, added and context lines, no-newline markers, never throws); **fingerprints: a SHA-256 of repository, category, path, and
+  anchor; equal spellings of a path equal; two different tuples never equal (this found a real NUL-separator collision); stable under any change to
+  whitespace in the anchored code (a property test) and in the reformatted patch end to end (another); independent of the line number and the model's
+  wording; changed by a changed token**; grounding (a finding grounded at its line, with whitespace normalised and across lines; relocated to its evidence
+  and nearest when several; every drop reason; **never grounded on evidence that is not in the diff, and a grounded finding's evidence always occurs in
+  its anchored lines: two property tests**; ranges kept or trimmed; suggestions kept, refused, or dropped without the finding); forbidden content with
+  generics and prose left alone; one finding for each fingerprint with nothing lost (a property test); the step (identity, every drop and its reason, a
+  relocation, a merge, a suppression, the failures).
+- Integration (PostgreSQL 17, real runner and store): fetch, plan, prompt, a juror with a scripted gateway, and ground, on a proposal set of five (a real
+  finding, the same finding off by three lines, an invented quote, a file the reviewer did not see, the same code in another category): two stand, two are
+  dropped with their reasons, one is merged into the other, and after a human dismisses the first on this pull request a second run holds it back as
+  suppressed. The store's lookup says dismissed or wrong, ignoring open, resolved, helpful, another session's, and unseen fingerprints.
+- **Three deliberate breaks each failed the right tests:** grounding that does not drop invented evidence; a fingerprint that depends on something that
+  changes; whitespace not normalised. (A first attempt at the fingerprint break did not apply because the formatter had wrapped the line; it was repeated.)
+- **Not verified:** grounding on a real model's output (the eval set, WP 1-44); real files at the head commit are not read, by design (Q-068).
 
 **WP 1-32 locally (2026-12-07):**
 

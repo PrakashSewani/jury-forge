@@ -629,6 +629,12 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-33 is written** (WP 1-32 merged in PR #45).
+- **Built:** the grounding rules, the fingerprint, the merge, and the `ground` step with its suppression lookup.
+- **The exit:** property tests: fingerprints are stable under whitespace changes; evidence not in the diff is never grounded.
+- **Carried forward:** WP 1-34 publishes `ground.grounded`, lists `ground.suppressed` in the receipt, writes `session_findings` and `coverage_manifests`, and
+  registers and enqueues the turn's job.
+
 **Progress (2026-12-07): WP 1-32 is written** (WP 1-31 merged in PR #44).
 - **Built:** the juror's strict output schema and the `juror` step.
 - **The exit:** the stub path passes through the real gateway (a scripted provider); "a real PR gets findings" is not verified (no provider key here).
