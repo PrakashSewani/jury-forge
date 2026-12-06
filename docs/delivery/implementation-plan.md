@@ -629,6 +629,33 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-17b is merged (PR #27, merge `00d31d1`); WP 1-18 is written.**
+- **Built (`packages/gateway/src/egress/`):**
+  - `address.ts`: the class of an address, with the metadata endpoints named and IPv4-in-IPv6 refused
+    in any spelling;
+  - `policy.ts`: hosted and local rules (ADR-0030), `checkAddresses`, and `pinLocalOrigin` (it refuses
+    the instance itself);
+  - `guarded-lookup.ts`: the DNS rule at connect time, so the address checked is the address used;
+  - `request.ts`: `createEgress().request`: the allowlist by exact origin, HTTPS (plain HTTP only to a
+    `local` rule on loopback or private), no credentials in a URL, no redirect by default (hops are
+    re-validated when asked for; never from a `local` rule; credentials dropped across origins), 10 s
+    and 1 MiB by default, and a proxy path that judges the addresses first.
+  - The GitHub client and `dns-check.ts` now use it. The `gateway` package is built into the image
+    (`tsconfig.build.json`, `publishConfig`).
+- **The exit:** the SSRF corpus passes: 165 tests in `gateway` (address classes with properties,
+  the allowlist and URL tricks, hosted and local address rules, ADR-0030's list, live loopback servers
+  for size and time caps and refused connections, `MockAgent` for redirects, and the lookup for
+  rebinding).
+  **Not yet:** the image build with the new package in CI.
+- **Changed:** `NO_PROXY` is no longer read (technical-approach §3.11 names `HTTPS_PROXY` only).
+- **Carried forward:**
+  - **WP 1-19:** provider onboarding uses `pinLocalOrigin` and the key-to-origin binding, and saves a
+    `local` rule only for the owner, after re-authentication, with the addresses audited;
+  - **WP 1-17 follow-up:** `doctor` reports each `local` provider's pinned addresses and plain HTTP
+    (ADR-0030), with the providers;
+  - TLS to a `local` HTTPS server with a private CA is not handled (undici verifies against the system
+    store); no setting yet.
+
 ### M1.4 — Webhooks and safety core
 
 | WP | Title | Size | Contents | Done when |
