@@ -31,9 +31,13 @@ export function escapeData(text: string, nonce: string): string {
     .replace(/<(\/?)instructions(?=[\s>"'=/]|$)/gi, '<$1_instructions');
 }
 
+const neutraliseNonce = (text: string, nonce: string): string =>
+  nonce === '' ? text : text.split(nonce).join('[nonce]');
+
 export function dataBlock(nonce: string, block: DataBlock): string {
   const attrs = Object.entries(block.attrs)
-    .map(([k, v]) => ` ${k}="${safeAttribute(v)}"`)
+    // The nonce is neutralised in an attribute as it is in the content: a path or a name is data too.
+    .map(([k, v]) => ` ${k}="${neutraliseNonce(safeAttribute(v), nonce)}"`)
     .join('');
   return `<data nonce="${nonce}" kind="${safeAttribute(block.kind, 40)}"${attrs}>\n${block.content}\n</data nonce="${nonce}">`;
 }

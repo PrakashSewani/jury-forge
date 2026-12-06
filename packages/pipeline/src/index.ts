@@ -38,6 +38,12 @@ export {
   type PromptRecord,
   ROLE_PROMPTS,
 } from './prompt/build.ts';
+export {
+  type BuiltReplyPrompt,
+  buildReplyPrompt,
+  MAX_THREAD_MESSAGES,
+  type ReplyPromptInput,
+} from './prompt/build-reply.ts';
 export { PROMPT_FILES, type PromptFile, parsePromptFile, promptFile } from './prompt/files.ts';
 export {
   assemblePrompt,
@@ -52,6 +58,20 @@ export {
   type PublishStepDeps,
   type PublishTarget,
 } from './publish/publish-step.ts';
+export {
+  createReplyPublishStep,
+  REPLY_PUBLISH_STEP,
+  type ReplyPublishDeps,
+  type ReplyTarget,
+} from './reply/reply-publish-step.ts';
+export {
+  createReplyStep,
+  REPLY_MAX_OUTPUT_TOKENS,
+  REPLY_STEP,
+  REPLY_TIMEOUT_MS,
+  type ReplyContext,
+  type ReplyStepDeps,
+} from './reply/reply-step.ts';
 export {
   type RunTurnOptions,
   runTurn,

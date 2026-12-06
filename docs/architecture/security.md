@@ -305,6 +305,12 @@ and answered correctly; nothing reads it as an instruction. Storing a stranger's
 core's decision (T-05), which is made on the sender and the thread and never on the text. The version a turn read is identified by the hash of exactly what was read, so an
 edit after the read cannot change what a turn is recorded to have answered.
 
+*As built (WP 1-36, T-01, T-05, T-10):* the conversation is the product's widest untrusted-input surface, and it is held at three points. **Who may start a turn** is never decided by what a comment says
+(the safety core reads the sender and the thread), and **cost is bounded in code** (6 replies a thread, 40 turns a session, 10 a user an hour, each stop said once in fixed words). **What the model is told:**
+a person's words are data in a block of their own, the agent's earlier words are labelled advisory, the system message and the cacheable prefix are byte for byte what they are without the comment (a corpus
+of seven payloads in six places, and a property test over arbitrary text), and the nonce is neutralised in attributes as well as content (a test found that gap). **What the model can do** is return a stance and
+fifteen hundred characters: the pipeline posts it, so a reply cannot resolve a thread, approve, or call anything, and one with a link or HTML is replaced by a fixed sentence.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

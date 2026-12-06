@@ -138,13 +138,20 @@ export function issueComment(
 }
 
 export function reviewComment(
-  over: { association?: string; action?: string; inReplyTo?: number; body?: string } = {},
+  over: {
+    association?: string;
+    action?: string;
+    inReplyTo?: number;
+    body?: string;
+    id?: number;
+    sender?: Record<string, unknown>;
+  } = {},
 ) {
   return {
     action: over.action ?? 'created',
     pull_request: pullRequest(),
     comment: {
-      id: 556,
+      id: over.id ?? 556,
       body: over.body ?? 'This is wrong.',
       ...(over.inReplyTo === undefined ? {} : { in_reply_to_id: over.inReplyTo }),
       path: 'src/a.ts',
@@ -154,7 +161,7 @@ export function reviewComment(
     },
     repository: REPO,
     installation: INSTALLATION,
-    sender: SENDER,
+    sender: { ...SENDER, ...(over.sender ?? {}) },
   };
 }
 

@@ -215,6 +215,8 @@ export function createPublishStep(deps: PublishStepDeps): TurnStep {
           startLine: g.start_line,
           severity: g.severity,
           category: g.category,
+          title: g.title,
+          body: g.body,
           evidence: g.evidence,
           confidence: g.confidence,
           commentId: byFingerprint.get(g.fingerprint) ?? null,

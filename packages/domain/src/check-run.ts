@@ -159,6 +159,10 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The review could not read what it had found.',
       remedy: 'Request the review again.',
     },
+    reply_without_fetch: {
+      what: 'The reply could not be answered.',
+      remedy: 'Reply again to ask once more.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

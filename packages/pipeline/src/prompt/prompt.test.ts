@@ -38,7 +38,7 @@ const user = (over: Partial<PromptInput> = {}) => build(over).messages[0].conten
 
 describe('the prompt files', () => {
   it('are versioned Markdown with front matter, and each id is its file name', () => {
-    expect([...PROMPT_FILES.keys()].sort()).toEqual(['juror-correctness', 'trust-rules']);
+    expect([...PROMPT_FILES.keys()].sort()).toEqual(['juror-correctness', 'reply', 'trust-rules']);
     for (const file of PROMPT_FILES.values()) {
       expect(file.version).toBeGreaterThanOrEqual(1);
       expect(file.role).not.toBe('');
@@ -373,6 +373,8 @@ describe('injection corpus v0', () => {
         [...attr].some((ch) => ch.charCodeAt(0) < 32 || ch === '"' || ch === '<' || ch === '>'),
       ).toBe(false);
       expect(Object.keys(parsed.blocks[1]?.attrs ?? {})).toEqual(['path']);
+      // The nonce is neutralised in an attribute too: it appears only where the builder wrote it.
+      expect(built.messages[0].content.split(NONCE).length - 1).toBe(3 + 2 * parsed.blocks.length);
       expect(parsed.outside).toBe(parseBlocks(benign().messages[0].content, NONCE).outside);
     }
   });

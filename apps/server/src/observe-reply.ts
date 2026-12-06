@@ -5,12 +5,12 @@
 
 import { isSelf, type SelfIdentity, type WebhookIntent } from '@jury-forge/domain';
 import {
+  ensureThreadForComment,
   findSession,
   type ObservedMessage,
   observeMessage,
   readGithubApp,
   type Store,
-  threadOfComment,
 } from '@jury-forge/store';
 
 type ReplyIntent = Extract<WebhookIntent, { kind: 'reply' }>;
@@ -25,7 +25,15 @@ export async function observeReply(
   deps: ObserveDeps,
   orgId: string,
   intent: ReplyIntent,
-): Promise<(ObservedMessage & { sessionId: string }) | null> {
+): Promise<
+  | (ObservedMessage & {
+      sessionId: string;
+      generation: number;
+      threadId: string | null;
+      role: 'user' | 'agent';
+    })
+  | null
+> {
   if (intent.body === null || intent.commentId === null) return null;
   const session = await findSession(deps.store, orgId, {
     installationExternalId: intent.installationId,
@@ -51,12 +59,14 @@ export async function observeReply(
       self,
       performedViaAppId: intent.performedViaAppId,
     });
-  const threadId = await threadOfComment(
+  // A reply in one of our findings' threads belongs to that thread, made the first time anyone replies in it.
+  const thread = await ensureThreadForComment(
     deps.store,
     orgId,
     session.sessionId,
     intent.inReplyToId ?? intent.commentId,
   );
+  const threadId = thread?.threadId ?? null;
   const observed = await observeMessage(deps.store, orgId, {
     sessionId: session.sessionId,
     githubCommentId: intent.commentId,
@@ -65,5 +75,11 @@ export async function observeReply(
     body: intent.body,
     threadId,
   });
-  return { ...observed, sessionId: session.sessionId };
+  return {
+    ...observed,
+    sessionId: session.sessionId,
+    generation: session.generation,
+    threadId,
+    role: ours ? 'agent' : 'user',
+  };
 }
