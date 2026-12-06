@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 and 1-24 merged; WP 1-25 written; 1-26 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-25 merged; WP 1-26 written; 1-26a next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/write-queue` (WP 1-25); it lands in `dev` through its pull request.
+**Branch:** `feat/safety-core` (WP 1-26); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 26 of 51 work packages are done after this PR; 25 remain.**
+**Phase 1b: 27 of 51 work packages are done after this PR; 24 remain.**
 
-**Next action:** **WP 1-26, the ADR-0024 safety core**: trigger authorisation (`author_association`),
-self-detection by App id, bot and fork skip, per-thread, per-session, and per-user turn budgets, and the
-hand-off message; its exit is the abuse corpus (a non-collaborator, a bot, the App itself, and a fork start
-no turn). Then 1-26a (router, bindings, fallback), 1-27 (Check Run), 1-28 and 1-28a (crons).
+**Next action:** **WP 1-26a, router, bindings, and fallback**: `reviewer_repo_bindings` for the one built-in
+reviewer (`required` or `default`; ADR-0013, ADR-0016), the router steps of `agentic-review-sessions` §6 (binding,
+availability, budget), the reason each reviewer ran or was skipped recorded in the timeline, and the case where no
+reviewer can run. It is also where an admitted review request (`onAdmitted`, WP 1-26) first becomes a session.
+Then 1-27 (Check Run), 1-28 and 1-28a (crons).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +41,18 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-26 safety core)
+
+- **Built:** `decideTrigger`, `decideBudget`, `handOffMessage` (`domain`: pure, fail closed); webhook intents
+  now carry the sender's id and type, the pull request's author, fork or not, and the App a comment came
+  through; `getCollaboratorPermission` on the forge port (`role_name`, so `maintain` and `triage` stay
+  distinct); migration 0015 (`session_turns.actor_login`, `thread_id`); `readBudgetCounts` and
+  `recordBudgetStop` (`store`); `trigger-gate.ts` and the worker's listener (`apps/server`): every review
+  request is evaluated and every refusal is an audit row; `evaluateReply` for WP 1-36.
+- **Not yet:** a reply is not evaluated by the worker (it needs the thread and a mention check: WP 1-36); an
+  admitted review request is logged and starts nothing until the session work (WP 1-26a, 1-27).
+- **Open question:** Q-060 (the choices ADR-0024 leaves).
 
 ### Landed this session (2026-12-06, WP 1-25 write queue)
 
@@ -1210,6 +1223,29 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-26 locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (266 modules, 0 violations), licences, 1126 unit
+  tests, and 267 integration tests (36 files).
+- The abuse corpus (18 rows: non-collaborator, first-timer, contributor who is not the author, no association,
+  three kinds of bot, the App by login, by bot user id under another name, and by App id, a comment through
+  another App, not addressed, review requests from read, triage, and none, an unlooked-up permission, an
+  automatic review of a fork and of an unknown head) and four properties over 2,000 random cases each. Three
+  deliberate breaks (no bot check, any association counts as an insider, no self check) each failed the tests
+  that should catch them; restored. (A first attempt at the bot break silently did not apply, because Biome
+  had rewrapped the line: that run proved nothing and was repeated.)
+- Integration (PostgreSQL 17, the fake GitHub): a writer, a maintainer, and an admin start a review (a Check
+  Run action too); a stranger, a reader, and a triager start nothing and are in the audit trail; a bot and the
+  App itself start nothing and the host is not even asked; a stranger on a fork starts nothing and a writer's
+  request on a fork is untrusted; a refused permission read is a refusal and an outage retries without a row;
+  nothing starts before the App exists. Replies: insider and the PR's own author start, others do not; a bot, the
+  App's own comment, and a comment through another App do not; a comment not for us leaves no row; the thread,
+  session, and per-user budgets stop at their limits, each says its hand-off once, a stopped turn uses no
+  budget, and a new generation starts the session's count again. Through the real worker, a label delivery is
+  refused and audited when no adapter can vouch for the sender.
+- **Not verified:** real GitHub (permission lookup, Q-058); the reply path through the worker (WP 1-36); the CI
+  `image` job for this PR.
 
 **WP 1-25 locally:**
 

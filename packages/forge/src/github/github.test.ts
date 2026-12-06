@@ -37,6 +37,15 @@ function adapter(over: { jwt?: () => Promise<string>; fetch?: typeof fetch } = {
 forgeContract('GitHub, against the fake API', async () => {
   api.clear();
   const pull = api.addPull({ number: 7, headSha: SHA, baseSha: BASE });
+  for (const [login, role] of Object.entries({
+    maint: 'maintain',
+    triager: 'triage',
+    reader: 'read',
+    boss: 'admin',
+    writer: 'write',
+  })) {
+    api.roles.set(login, role);
+  }
   api.files.set(`${BASE}:docs/CONVENTIONS.md`, { content: 'Use tabs.\nÜbung ✓\n' });
   api.files.set(`${BASE}:vendor/big.bin`, { content: 'x'.repeat(5000) });
   return {
@@ -49,6 +58,14 @@ forgeContract('GitHub, against the fake API', async () => {
     author: { login: 'octocat', type: 'User' },
     file: { path: 'docs/CONVENTIONS.md', content: 'Use tabs.\nÜbung ✓\n' },
     bigFile: { path: 'vendor/big.bin', size: 5000 },
+    people: {
+      maint: 'maintain',
+      triager: 'triage',
+      reader: 'read',
+      boss: 'admin',
+      writer: 'write',
+      stranger: 'none',
+    },
     missing: { repo, number: 999 },
   };
 });

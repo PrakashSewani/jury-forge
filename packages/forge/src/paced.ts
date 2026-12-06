@@ -64,6 +64,7 @@ export function createPacedForge(
   }
 
   return {
+    getCollaboratorPermission: (repo, login) => inner.getCollaboratorPermission(repo, login),
     getPullRequest: (ref) => inner.getPullRequest(ref),
     getDiff: (ref) => inner.getDiff(ref),
     getFile: (repo, path, sha, maxBytes) => inner.getFile(repo, path, sha, maxBytes),

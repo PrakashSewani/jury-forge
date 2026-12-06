@@ -237,6 +237,23 @@ queue backpressure, per-tenant fairness.
 **Controls:** fork policy (skip/restricted/approval), least-privilege token, trust label, no
 secrets in the prompt, rate limits.
 
+*As built (WP 1-26, 2026-12-06), T-05, T-10, and T-11:* `decideTrigger` and `decideBudget` (`domain`) are
+pure and fail closed (`apps/server/src/trigger-gate.ts` reads the facts and audits). **Who may start a turn:** a
+review request (label, Check Run action) needs the sender's repository permission from GitHub
+(`getCollaboratorPermission`: `write`, `maintain`, or `admin`; `triage` and `read` do not count; a permission
+that cannot be read grants nothing, and an outage retries the delivery instead of guessing). A reply needs
+`OWNER`, `MEMBER`, or `COLLABORATOR` association, or to be the pull request's author, and to be addressed
+to Jury Forge. **Never:** a `Bot` or `Organization` account, a login ending `[bot]`, the App itself (by App
+id, bot user id, or `<slug>[bot]`: never a display name), or a comment made through any GitHub App. A fork
+pull request is skipped for an automatic review; a writer's request on a fork runs with its content
+labelled untrusted, and an unknown head repository is treated as a fork. **Budgets:** 6 agent replies a
+thread, 40 turns a session for each generation, 10 reply turns a user an hour for each installation; a
+stopped turn is recorded (`session_turns.status = budget_stopped`) and its fixed-text hand-off message is
+said once. Every refusal is an audit row (`trigger.refused`: the reason, the public login, the delivery id;
+no comment text). The abuse corpus (`safety.test.ts`, `trigger-gate.int.test.ts`) and four properties (nothing
+from a bot or the App starts a turn, a review always needs a looked-up write permission, an unknown fact
+never grants, an automatic start is never on a fork) are the exit evidence.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

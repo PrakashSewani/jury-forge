@@ -73,6 +73,7 @@ const MIGRATIONS = [
   '0012_provider_catalog',
   '0013_webhook_intent',
   '0014_write_gates',
+  '0015_turn_actor',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';

@@ -6,14 +6,22 @@
 // above that (spike S-A R4). A fenced worker exits 1 and the restart policy starts a fresh one.
 // It refuses to start when the master key does not open the key probe (WP 1-15a).
 
+import type { ForgeAdapter } from '@jury-forge/contracts';
 import type { Egress, EgressRule } from '@jury-forge/gateway';
-import { createStore, GraphileJobQueue, type QueueLogLevel } from '@jury-forge/store';
+import {
+  createStore,
+  GraphileJobQueue,
+  instanceOrgId,
+  type QueueLogLevel,
+} from '@jury-forge/store';
 import type { Logger } from 'pino';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
+import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { waitForSignal } from './shutdown.ts';
+import { triggerListener } from './trigger-gate.ts';
 import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
 
 export interface RunningWorker {
@@ -30,6 +38,8 @@ export interface StartWorkerOptions {
   heartbeatMs?: number;
   /** Builds the egress for a provider call; defaults to the real module, tests pass a fake network. */
   providerEgress?: (rule: EgressRule) => Egress;
+  /** The GitHub adapter for the org; defaults to the instance's, which reaches the real host. Tests pass a fake. */
+  forgeFor?: (orgId: string) => Promise<ForgeAdapter | null>;
 }
 
 export async function startWorker(options: StartWorkerOptions): Promise<RunningWorker> {
@@ -61,9 +71,29 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
       log: (level, message) => logger[level](message),
     }),
   );
+  const proxyUrl = process.env['HTTPS_PROXY'] ?? process.env['https_proxy'] ?? null;
+  const forgeFor =
+    options.forgeFor ?? (async () => createForge({ store, masterKey: env.masterKey, proxyUrl }));
   queue.onJob(
     INGEST_TASK,
-    ingestJobHandler({ store, log: (level, message) => logger[level](message) }),
+    ingestJobHandler({
+      store,
+      // WP 1-26: who may start a review. The session and turn start from `onAdmitted` (WP 1-27).
+      onIntent: triggerListener(
+        {
+          store,
+          forgeFor,
+          onAdmitted: async ({ intent }) => {
+            logger.info(
+              `A review of ${intent.repo.fullName}#${intent.prNumber} was admitted; it starts with the session work (WP 1-27).`,
+            );
+          },
+          log: (level, message) => logger[level](message),
+        },
+        () => instanceOrgId(store),
+      ),
+      log: (level, message) => logger[level](message),
+    }),
   );
   const stop = async () => {
     try {

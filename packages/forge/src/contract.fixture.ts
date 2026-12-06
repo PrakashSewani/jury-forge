@@ -2,7 +2,13 @@
 // do, written against the port and nothing host-specific. GitHub runs it against the fake API in
 // `testkit`; GitLab, Gitea, and GitHub Enterprise run the same suite when they are ported.
 
-import { type ForgeAdapter, ForgeError, type ForgeRepo, type PullRef } from '@jury-forge/contracts';
+import {
+  type ForgeAdapter,
+  ForgeError,
+  type ForgePermission,
+  type ForgeRepo,
+  type PullRef,
+} from '@jury-forge/contracts';
 import { describe, expect, it } from 'vitest';
 
 export interface ContractWorld {
@@ -18,6 +24,8 @@ export interface ContractWorld {
   file: { path: string; content: string };
   /** A file larger than any sensible cap, at `baseSha`. */
   bigFile: { path: string; size: number };
+  /** Logins and the permission each has in the repository; `none` for a login that is not a collaborator. */
+  people: Record<string, ForgePermission>;
   /** A pull request that does not exist. */
   missing: PullRef;
 }
@@ -38,6 +46,13 @@ export function forgeContract(name: string, world: () => Promise<ContractWorld>)
       });
       expect(info.title.length).toBeGreaterThan(0);
       expect(Array.isArray(info.labels)).toBe(true);
+    });
+
+    it('says what a person may do in the repository, and none for a stranger', async () => {
+      const w = await world();
+      for (const [login, permission] of Object.entries(w.people)) {
+        expect(await w.adapter.getCollaboratorPermission(w.repo, login)).toBe(permission);
+      }
     });
 
     it('reads the unified diff', async () => {

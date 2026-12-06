@@ -370,6 +370,7 @@ export interface SessionThreads {
 }
 
 export interface SessionTurns {
+  actor_login: string | null;
   config_snapshot: Json | null;
   cost_micros: Generated<Int8>;
   created_at: Generated<Timestamp>;
@@ -382,6 +383,7 @@ export interface SessionTurns {
   started_at: Timestamp | null;
   status: Generated<string>;
   stop_reason: string | null;
+  thread_id: string | null;
   tokens: Generated<Int8>;
   trigger: string;
 }

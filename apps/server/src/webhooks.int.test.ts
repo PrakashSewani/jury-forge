@@ -239,8 +239,34 @@ describe.runIf(runtime)('webhook ingest (WP 1-23)', () => {
         publicUrl: null,
         trustedProxies: null,
       };
-      worker = await startWorker({ env, logger: createLogger('info', 'worker', sink) });
+      // No GitHub is reachable from a test: the safety core's permission lookup gets no adapter.
+      worker = await startWorker({
+        env,
+        logger: createLogger('info', 'worker', sink),
+        forgeFor: async () => null,
+      });
     }, 60_000);
+
+    it('hands a review request to the safety core, which refuses it when no adapter can vouch for the sender', async () => {
+      const id = 'safety-1';
+      const res = await deliver(
+        'pull_request',
+        p.pullRequestEvent('labeled', { label: 'jury:pr-review' }),
+        { id },
+      );
+      expect(res.status).toBe(202);
+      expect(await settled(id)).toMatchObject({ status: 'processed', intent: 'review_requested' });
+      const audit = await rows<{ after: { reason: string; actor: string; intent: string } }>(
+        "select after from audit_events where action = 'trigger.refused' and after->>'delivery' = $1",
+        [id],
+      );
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.after).toMatchObject({
+        reason: 'permission_unknown',
+        actor: 'octocat',
+        intent: 'review_requested',
+      });
+    });
 
     it('maps what was queued, and records the intent beside the event', async () => {
       expect(await settled('keep-1')).toMatchObject({
