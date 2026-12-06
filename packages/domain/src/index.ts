@@ -3,6 +3,7 @@
 // M1.2: the public origin, the TLS modes, and a token bucket (WP 1-14); the setup state machine
 // and the bootstrap-token pause (WP 1-15b); the GitHub App surface and manifest (WP 1-16a);
 // the origin move's cap, re-auth freshness, and URLs (WP 1-16d).
+// M1.3: provider kinds, base URLs, and model prices (WP 1-19).
 export { CanonicalJsonError, canonicalJson } from './canonical-json.ts';
 export {
   APP_NAME_MAX,
@@ -43,6 +44,24 @@ export {
   reauthIsFresh,
   webhookUrl,
 } from './origin-move.ts';
+export {
+  type BaseUrlRejection,
+  type BaseUrlResult,
+  CATALOG_STALE_AFTER_MS,
+  type CatalogFreshness,
+  catalogFreshness,
+  isProviderKind,
+  normalizeBaseUrl,
+  PROVIDER_KINDS,
+  type ProviderKind,
+  type ProviderRejection,
+  type ProviderResolution,
+  perTokenToPerMillion,
+  presetOf,
+  resolveProvider,
+  WIRE_KINDS,
+  type WireKind,
+} from './providers.ts';
 export {
   decideFailure,
   type FailureDecision,

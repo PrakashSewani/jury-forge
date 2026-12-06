@@ -178,15 +178,20 @@ export interface ProviderModels {
   capabilities: Generated<Json>;
   context_window: number | null;
   display_name: string | null;
+  first_seen_at: Generated<Timestamp>;
   id: Generated<string>;
   input_price: Numeric | null;
   last_seen_at: Generated<Timestamp>;
+  lifecycle: Generated<string>;
   max_output: number | null;
   model_id: string;
   org_id: string;
   output_price: Numeric | null;
+  price_updated_at: Timestamp | null;
   pricing_source: string | null;
   provider_id: string;
+  registry_version: number | null;
+  removed_at: Timestamp | null;
   source: string;
   status: Generated<string>;
   supported_endpoints: Generated<string[]>;
@@ -195,9 +200,12 @@ export interface ProviderModels {
 export interface Providers {
   allowed_origin: string;
   base_url: string;
+  catalog_fetched_at: Timestamp | null;
   created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
   id: Generated<string>;
   kind: string;
+  last_refresh_error: string | null;
   last_verified_at: Timestamp | null;
   name: string;
   org_id: string;

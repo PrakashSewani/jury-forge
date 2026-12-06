@@ -629,7 +629,25 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
-**Progress (2026-12-06): WP 1-17b is merged (PR #27, merge `00d31d1`); WP 1-18 is written.**
+**Progress (2026-12-06): WP 1-19-1 is written.** WP 1-19 is two pull requests (owner, 2026-12-06):
+1-19-1, the catalog core, and 1-19-2, the service and API.
+- **Built (1-19-1):**
+  - migration 0012 and the regenerated types;
+  - `domain`: provider kinds, base URLs, exact price conversion, catalog freshness;
+  - `gateway/src/providers/`: the per-kind `/models` parsers, `fetchCatalog`, `verifyKey`, the safe
+    error taxonomy, and the registry (a TypeScript module, so the build carries it);
+  - `store`: `createProvider`, `refreshCatalog`, `recordRefreshFailure`, and the reads.
+- **Decisions:** 1-19 does the authenticated completion itself where `/models` is public, so 1-19a only
+  reuses it; the registry has four verified Claude entries and no prices; the API shows the spec's
+  words and the store keeps its own.
+- **Carried to 1-19-2:** the API and service; `InstanceSelf` for `pinLocalOrigin` (the app, setup, and
+  metrics ports, this host's addresses, and the database host); re-authentication on every add, rotate,
+  and delete; the rate limit; rotation, disable, and soft delete; the admin price route (needs the
+  owner's approval); `doctor`'s `local` providers. Q-053 holds three defaults open to the owner.
+- **Reused by later work:** the refresh function is the one the WP 1-28a catalog cron calls; the key
+  check's request shape is the capability probe's auth step (1-19a).
+
+**Progress (2026-12-06): WP 1-18 is merged (PR #28, merge `c499410`).**
 - **Built (`packages/gateway/src/egress/`):**
   - `address.ts`: the class of an address, with the metadata endpoints named and IPv4-in-IPv6 refused
     in any spelling;

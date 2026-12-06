@@ -302,6 +302,61 @@ All MVP unless marked.
       snapshot and no registry fetch is attempted by default.
 - [ ] (v1) The cost preview shows an estimate for a typical review per model.
 
+## As built (WP 1-19-1, 2026-12-06)
+
+The catalog core: kinds and base URLs, the `/models` parsers, the key check, the registry, and the
+provider and catalog repositories. The API, the service, re-authentication, rate limits, rotation,
+disable, delete, and the price override are WP 1-19-2.
+
+- **Kinds.** The API takes the six kinds; the database stores the wire format and the kind is derived
+  from the wire format and origin (data-model.md). `openai`, `commandcode`, and `openrouter` accept
+  only their own origin (`origin_mismatch`; a gateway is `openai-compatible`); `anthropic` accepts any
+  HTTPS origin, which is how an Anthropic-compatible API is added; `openai-compatible` and `anthropic`
+  need HTTPS, and `local` may use plain HTTP, which the egress rule judges (ADR-0030). A base URL with a
+  query, a fragment, or credentials is refused.
+- **`/models`, read on 2026-12-06.**
+  - *OpenRouter* (public): 464 models and **917 KB**, close to the egress default of 1 MiB, so catalog
+    calls set their own cap (8 MiB, 20 s). Prices are decimal text per token, converted to dollars per
+    1M tokens without floating point (`"0.00000006"` becomes `0.06`); `"-1"` (a variable price) is
+    unknown; tiered `overrides` are not modelled (Q-053). Models with no text output are marked
+    `chat: false`.
+  - *CommandCode* (public): 112 models, `supported_endpoints` as `/chat/completions`, `/responses`,
+    and `/messages`; no prices.
+  - *Anthropic*: paginated (`limit` up to 1000, `after_id`, `has_more`, `last_id`), so every page is
+    followed (at most 10, and a repeated cursor is an error). `max_input_tokens`, `max_tokens`,
+    `display_name`, `capabilities`, and `lifecycle` come from the provider; `retired` models are not
+    listed, and `deprecated` ones are kept and flagged. The adapter sends `anthropic-version:
+    2026-10-21`, the version its docs show.
+  - *OpenAI and everything else:* `{ "object": "list", "data": [{ "id": … }] }` and nothing more.
+  - A list with no usable model, or more than 5,000, is `provider_bad_response` or
+    `provider_empty_catalog`; an item that is not a usable model is skipped and counted.
+- **The key check** (§1, ADR-0029). `/models` with the key; a 401 or 403 rejects it. Then `/models`
+  with a made-up key: if that is refused, the route checks keys and the real key passed. If it is
+  answered, the route is public (CommandCode), and one minimal completion decides: at most three
+  models, a fixed prompt and no repository content, 256 output tokens. Models with a chat route go
+  first (CommandCode's Claude models answer on `/messages` only, which is not yet seen to work with this
+  check), then paid models cheapest first, then unknown prices, then free ones (a free tier's rate limit
+  would read as a bad key). The route is chat, then responses, then messages. Only a 2xx passes; a 401 or 403 or a 429 stops at once; a
+  400 or 422 on `/chat/completions` retries once with the other token-limit spelling (OpenAI's newer
+  models refuse `max_tokens`). A provider that does not take a key (`local`) skips the check.
+- **The registry** is a TypeScript module (`registry-snapshot.ts`), not a JSON file, so the build always
+  carries it into the image (checked: a `docker build` image loads it and enriches a model). Version 1
+  has four entries, the current Claude models, each read on 2026-12-06 from Anthropic's model overview:
+  1M context, 128K output, tools, vision, and adaptive thinking. It records **no prices**: a price comes
+  from a provider's own `/models` or an admin override, or shows as "cost unknown". For every field the
+  provider's value wins, then the registry's, then unknown; the registry never adds a model.
+- **Refresh and deprecation.** One transaction per refresh. Models that leave the list become `removed`
+  (the API says `deprecated`) and are never deleted; one that returns is `available` again and reported
+  as returned; an admin price survives a refresh. An empty list is refused. Active reviewers whose
+  current version names a removed model become `configuration_error` and are returned in the result
+  (acceptance criterion 8); nothing is re-bound and nothing is restored automatically (Q-053). A failed
+  refresh marks the provider `degraded` and keeps the last catalog; the next success clears it. A
+  manual refresh is always audited, and a scheduled one only when something changed.
+- **Stale:** a catalog older than 72 hours is shown as stale (Q-053).
+- **Gap in §7, for WP 1-19-2:** the admin price override (pricing source 4, MVP) has no route in the
+  table. `PUT /api/v1/providers/:id/models/:modelId/price`, owner-only and audited, is proposed and
+  needs the owner's approval before it is built.
+
 ## Metrics
 
 - Provider add success rate on the first attempt, by kind, and the error codes of failures.

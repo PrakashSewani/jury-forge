@@ -4,6 +4,7 @@
 // M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a);
 // the setup state and the bootstrap token (WP 1-15b); the GitHub App record and setup intents (WP 1-16a);
 // the owner claim and user sessions (WP 1-16b); re-authentication and the origin move (WP 1-16d).
+// M1.3: providers and their model catalogs (WP 1-19).
 export {
   ARTEFACT_KINDS,
   ARTEFACT_MAX_BYTES,
@@ -108,6 +109,30 @@ export {
   readOriginMoveTimes,
   readPendingOriginMove,
 } from './origin-move.ts';
+export {
+  type CatalogEntry,
+  type CreateProvider,
+  createProvider,
+  EmptyCatalogError,
+  listProviderModels,
+  listProviders,
+  type ModelRow,
+  type PricingSourceStored,
+  ProviderNameTakenError,
+  ProviderNotFoundError,
+  type ProviderRow,
+  type ProviderStatus,
+  ProviderStoreError,
+  providerKeyContext,
+  type RefreshCatalog,
+  type RefreshFailure,
+  type RefreshResult,
+  type ReviewerRef,
+  readProvider,
+  readProviderKey,
+  recordRefreshFailure,
+  refreshCatalog,
+} from './providers.ts';
 export {
   FencedError,
   GraphileJobQueue,
