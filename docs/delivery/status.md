@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16c written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16d written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,19 +18,64 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-16b are merged (PRs #17–#23; 1-16b is merge
-`5bd02c2`). WP 1-16c (the installation, the webhook self-test, the `front` proof, and
-`TRUSTED_PROXIES`) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-16c are merged (PRs #17–#24; 1-16c is merge
+`0a9f43f`). WP 1-16d (re-authentication and the origin move, ADR-0039) is written (below).
 
-**Branch:** `feat/github-self-test` (WP 1-16c); it lands in `dev` through its pull request.
+**Branch:** `feat/origin-move` (WP 1-16d); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-16d**, after 1-16c merges: the origin move after the App exists
-(ADR-0039): owner re-auth, validation, `PATCH /app/hook/config`, the callback paste step, sessions
-ended, the 3-per-hour cap, and the self-test and `front` proof on the new origin.
+**Next action:** **WP 1-17, CLI v0**, after 1-16d merges: bash `jury-forge` with `install`, `setup
+domain`, `setup token`, and `doctor` (database, migrations, queue, App auth, clock, disk, key).
+`doctor` also re-checks `insecure_ssl` (ADR-0036 §4) and reports the origin, the TLS mode, the
+`ask` refusals, and an `origin_move` still waiting for its sign-in. `jury-forge init` replaces
+`init-secrets.sh`.
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-16d re-authentication and the origin move)
+
+- **Owner decisions (2026-12-06):**
+  - re-authentication is a fresh GitHub OAuth round trip;
+  - 1-16d is one pull request.
+
+  The 5-minute window is the implementer's default and is **open to the owner** (first-run-setup
+  Stage 1.5 step 6).
+- **Built:**
+  - **`store`:** migration 0011 (`reauthenticated_at`, the `reauth` intent); `stampReauth`;
+    `moveOrigin` (cap from the audit, the origin compare-and-set, every session ended, in one
+    transaction under the instance lock); `readPendingOriginMove`.
+  - **`domain`:** the cap, the freshness rule, and the callback, webhook, and settings URLs.
+  - **`apps/server`:**
+    - `POST /api/auth/reauth`; the sign-in callback stamps the asking session;
+    - `POST /api/setup/origin/move`: the webhook URL moves by `PATCH /app/hook/config` (the URL
+      alone) before anything is stored; a failed transaction restores it, or answers
+      `hook_out_of_sync`;
+    - the callback URL, the App's settings page, and the webhook URL are in the response and in
+      `origin_move` on `GET /setup/api/state` until a sign-in follows the move;
+    - the origin section and the confirmation page on `/`.
+- **Verified:** see "Verified this session (2026-12-06)" below.
+  - **Not verified:** the real round trip with github.com, and the smoke test's new checks in CI.
+- **Found and fixed (review, before merge):**
+  - the re-authentication callback did not check that the browser held the session that asked, so
+    a thief with a stolen cookie could have had the owner follow a re-authentication link and stamp
+    the thief's session. It now refuses with `reauth_session_mismatch` before GitHub is asked
+    anything, and a test covers a link followed by the owner, with no cookie, and with a junk
+    cookie;
+  - the cap and the pending state counted setup's own origin corrections (actor `bootstrap_token`)
+    as moves. They now count the owner's (`user`) only.
+- **Also:** the sign-in callback's two-purpose lookup became a loop over three, and
+  `consumeSetupIntent` results gained `sessionId`.
+- **Docs:**
+  - first-run-setup Stage 1.5 step 6, criterion 18, SU-07, and the recovery rows (a stale
+    `PATCH /app` mention fixed);
+  - `security.md` §5 (re-auth and the move built, with the two-`app`-replica residual);
+  - `deployment.md` §2 (routes, as built);
+  - `operations.md` (four recovery rows);
+  - `data-model.md`;
+  - the plan.
+- **Open:** changing only the TLS mode is not built (`origin_unchanged`); `reauth` intents join the
+  unowned setup-intent retention item.
 
 ### Landed this session (2026-11-29, WP 1-16c installation, webhook self-test, front proof)
 
@@ -923,7 +968,28 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 - [`implementation-plan.md`](implementation-plan.md): 127 work packages across Phases 1b–5 plus
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
-## Verified this session (2026-11-28)
+## Verified this session (2026-12-06)
+
+**WP 1-16d locally (macOS, Node v26.13.0 against the repository's Node 24 pin, pnpm 12.4.2, Docker
+Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome (158 files), dependency rules (158 modules, 0 violations),
+  licences (363 package versions), 369 unit tests, and 114 integration tests (15 new: 9 in `store`,
+  6 through the `app` role). Two earlier runs failed on things outside the new behaviour: a strict
+  assertion that gained the `sessionId` field (updated), and a flaky WP 1-14 test that ordered two
+  audit rows of one transaction by UUIDv7 `id`, which orders only by the millisecond (now ordered
+  by `at, action`; it passed 6 of 6 runs after).
+- The migrations tests run up, down, and up again with migration 0011; the generated types were
+  regenerated with the test's `-u` and the drift test passes.
+- **Mutations,** each reverted: with the freshness check replaced by `true`, and with the check that
+  the callback's browser holds the asking session removed, the move's integration tests fail.
+- The smoke test's new checks are syntax-checked with `bash -n` and **not yet run**: they run in the
+  CI `image` job.
+- **Not verified:** a real webhook update, callback paste, and sign-in on github.com; the pull
+  request's CI; Node 24 (the repository pin), because this machine has Node 26 only; the 5-minute
+  window with a real clock (the test ages the stamp by SQL).
+
+## Verified earlier (2026-11-28, as written then)
 
 **WP 1-15a locally (Windows 11, Docker Engine 29.9.3; the stack in Docker-in-Docker 29.10.1):**
 

@@ -488,12 +488,64 @@ written.**
   - Fastify's built-in `text/plain` parser took a non-JSON webhook body, which then failed the
     signature (401) instead of the media type (415). The route now refuses anything but raw JSON.
 - **Carried forward:**
-  - **1-16d:** the origin move (ADR-0039): re-auth, validation, `PATCH /app/hook/config`, the
-    callback paste step, sessions ended, the 3-per-hour cap, and the self-test and proof again.
+  - **1-16d (written 2026-12-06, below):** the origin move (ADR-0039).
   - **WP 1-17:** `doctor` re-checks `insecure_ssl` (ADR-0036 §4).
   - **WP 1-23:** full ingest replaces the minimal receiver (dedup, age check, persist and enqueue).
   - **Later:** "change installation" (a recovery path), the reachability checklist after N
     minutes.
+
+**Progress (2026-12-06): WP 1-16c is merged (PR #24, merge `0a9f43f`); WP 1-16d is written.**
+- **Owner decisions (2026-12-06):**
+  - re-authentication is a fresh GitHub OAuth round trip (the other options were a loopback-only
+    move and a session-age check);
+  - 1-16d is one pull request.
+
+  The 5-minute window of a re-authentication is the implementer's default, open to the owner
+  (recorded in first-run-setup Stage 1.5 step 6).
+- **Built (1-16d):**
+  - **`store`:** migration 0011 (`user_sessions.reauthenticated_at`; the `reauth` intent with
+    `session_id`); `stampReauth`; `moveOrigin` (the cap counted from the audit, the origin
+    compare-and-set, and every session ended, in one transaction under the instance lock);
+    `auditHookUrl`; `readPendingOriginMove` (derived from the audit: a move with no sign-in after
+    it). The origin write moved into `writeOriginIn` so the move can wrap it.
+  - **`domain`:** `originMoveCap`, `reauthIsFresh`, and the URL builders (`webhookUrl`,
+    `callbackUrl`, `appSettingsUrl`: the user's or the organization's settings page).
+  - **`contracts`:** `OriginMoveRequestSchema`.
+  - **`apps/server`:**
+    - `AuthService.startReauth` and `requireFreshOwner`; the sign-in callback uses a `reauth`
+      intent as a third purpose, and refuses it unless the request carries the cookie of the session
+      that asked (`reauth_session_mismatch`);
+    - `OriginMover` (webhook first, then the transaction; a failed transaction restores the
+      webhook URL; moves run one at a time in the process);
+    - `PATCH` in the GitHub transport and `setHookUrl` (the URL alone, read back);
+    - `requirePublicName`, the Stage 1.5 DNS refusals shared with `SetupService`, and `appJwt`,
+      shared with `GithubSetup`;
+    - `POST /api/auth/reauth`, `POST /api/setup/origin/move`, `origin_move` in
+      `GET /setup/api/state`, and the origin section and the confirmation page on `/`.
+- **The exit so far:**
+  - unit tests, including a property test that the cap's `retryAt` is exact;
+  - `store` integration tests (the transaction, the cap, a stale version, two concurrent moves, the
+    pending state, and the audit);
+  - `app`-role integration tests with a fake GitHub: no session, CSRF, and no re-auth refused; a
+    second GitHub account cannot confirm the owner; a stale stamp refused; the move (URL alone sent,
+    sessions ended, old host 421, the loopback state, sign-in on the new origin, `ready` waiting
+    for a delivery on the new host); a refused or unapplied webhook update stores nothing; the
+    restore after a conflict and `hook_out_of_sync` when the restore fails; `dns_private`; the
+    fourth move refused; a re-authentication link followed by the owner in another browser, with no
+    cookie, or with a junk cookie stamps nothing;
+  - the smoke test: the two owner routes refuse a request with no session through Caddy, and the
+    setup state carries `origin_move: null`.
+
+  **Not yet:** the real round trip with github.com (the webhook update, the paste, the sign-in on a
+  new origin), and the smoke test's new checks in CI (syntax-checked locally).
+- **Found on the way:** the sign-in callback tried two intent purposes in a fixed `if`; it is now a
+  loop over three. Every `consumeSetupIntent` result gained `sessionId`.
+- **Carried forward:**
+  - **WP 1-17:** `doctor` re-checks `insecure_ssl` (ADR-0036 §4) and can report `origin_move` still
+    pending;
+  - **WP 1-41:** the paste step and the move form in the setup UI;
+  - **Later:** changing only the TLS mode, a retention job for `reauth` intents with the other
+    setup intents, and re-auth for credential changes (M1.3).
 
 ### M1.3 — Providers and egress
 

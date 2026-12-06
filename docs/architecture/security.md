@@ -244,7 +244,32 @@ orgs. Joins must follow foreign-key columns; this is a review checklist item unt
     time, under the sealed webhook secret (opened at most once a minute and kept in memory). It
     runs before anything else is read or written; only a signed delivery writes, and at most one
     row change per origin or test request. Full ingest, its age check, and dedup are WP 1-23.
-  - **Not built yet:** re-auth for sensitive actions, and the session list.
+  - **Re-authentication (WP 1-16d; owner decision 2026-12-06):** a fresh GitHub OAuth round trip.
+    `POST /api/auth/reauth` (the owner's session, the exact Origin, the CSRF token) stores a
+    `reauth` intent bound to that session; the sign-in callback uses it once, checks that GitHub
+    says the user is the owner (`not_owner` and `auth.reauth_refused` otherwise), and stamps the
+    session (`user_sessions.reauthenticated_at`, audit `auth.reauthenticated`). **The callback also
+    requires the cookie of the session that asked** (`reauth_session_mismatch`, 403, audited
+    `auth.reauth_refused` with `reason: session_mismatch`, before GitHub is asked anything). Without
+    that, a thief with a stolen cookie could start a re-authentication and send its link to the
+    owner, whose already-authorized GitHub would redirect straight back and stamp the thief's
+    session. The cookie is `SameSite=Lax`, so it travels on GitHub's top-level redirect. A sensitive action
+    needs a stamp from the last 5 minutes (`reauth_required`, 403). The 5 minutes is the
+    implementer's default, open to the owner. GitHub may skip its own prompt for a browser that is
+    already signed in; the round trip still proves a live GitHub session now, with fresh state, and
+    it adds no secret. The only sensitive action built so far is the origin move (below); credential
+    changes join it when they exist (M1.3).
+  - **The origin move (WP 1-16d, ADR-0039):** owner only, with re-authentication. The webhook URL
+    moves by API (`PATCH /app/hook/config`, the URL alone, never the secret or `insecure_ssl`); the
+    owner pastes the callback URL on GitHub; every session ends in the same transaction as the
+    origin write. At most 3 moves an hour, counted from the owner's `origin.changed` audit rows (setup's
+    own corrections before the App exists are by the bootstrap token and do not count). A failed webhook update
+    stores nothing; a move that fails after GitHub took the new URL puts the old one back and audits
+    it (`github_app.hook_url_restored`), or reports `hook_out_of_sync` with the URL to set by hand.
+    Moves run one at a time in the process. Between the move and the paste nobody can sign in: the
+    safe failure. **Residual:** two `app` replicas could interleave their GitHub calls (the database
+    still lets one move win, and the loser restores the URL); v1 runs one `app`.
+  - **Not built yet:** the session list.
 - **CSRF:** SameSite plus an origin check plus a CSRF token for state-changing forms. Do not rely
   on `Sec-Fetch-Site` alone.
 - **API tokens (v1.2, the API/CLI surface):** scoped, hashed, expiring, last-used tracking,

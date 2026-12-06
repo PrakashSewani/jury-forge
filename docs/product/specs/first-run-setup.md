@@ -218,6 +218,32 @@ on the host, or `jury-forge setup domain <host>` — never by exposing setup on 
    shows it and links the page), and the first sign-in on the new origin proves it. Built in
    WP 1-16d.
 
+   *Owner decision 2026-12-06 and as built (WP 1-16d):*
+   - **Re-auth is a fresh GitHub OAuth round trip.** `POST /api/auth/reauth` stores a `reauth` intent
+     for the owner's session; the callback checks that the browser holds that session's cookie
+     (`reauth_session_mismatch` otherwise, so a link made with a stolen cookie and followed by the
+     owner stamps nothing), that GitHub says the user is the owner, and stamps the session. The move needs a stamp from the last 5 minutes (the implementer's default, open to
+     the owner), else `reauth_required`. GitHub may skip its own prompt for a browser already signed
+     in; the round trip still proves a live GitHub session now.
+   - **The order is chosen so nothing is half moved:** owner, CSRF, re-auth; `PUBLIC_URL` not
+     freezing the origin; the new origin parsed (DEP-08), not the current one, and resolving
+     publicly (the Stage 1.5 DNS check); the cap; then `PATCH /app/hook/config` with the URL alone;
+     then one database transaction that checks the cap again, writes the origin
+     (`origin.changed`, `origin.tls_mode_set`), and ends every session (`auth.sessions_revoked`).
+     A refused webhook update stores nothing. A move that fails after GitHub took the new URL puts
+     the old one back (`github_app.hook_url_restored`), or answers `hook_out_of_sync` with the URL
+     to set by hand.
+   - **The cap** is 3 moves an hour, counted from the owner's `origin.changed` audit rows (not
+     setup's own corrections before the App exists), so it survives a restart. `origin_move_limited` carries `retry_at` and `Retry-After`.
+   - **The paste step:** the response shows the callback URL, the App's settings page (the user's, or
+     the organization's), and the webhook URL; `GET /setup/api/state` on the loopback listener shows
+     the same as `origin_move` until a sign-in follows the move. That first sign-in is the
+     confirmation.
+   - The webhook self-test and the `front` proof are keyed to the origin, so `ready` waits for both
+     again; `next_step` returns to `webhook`.
+   - Not built: changing only the TLS mode (`origin_unchanged`), and the setup pages (WP 1-41; `/`
+     has minimal forms).
+
 Until an origin is set, `:443` has no certificate and only the loopback listener answers; `/readyz`
 reports `origin_unset`. After the origin is saved but before TLS is issued, `/readyz` reports
 `tls_pending` (`tls_front_unverified` in `front` mode); other hosts get `421` once the app knows the
@@ -465,7 +491,7 @@ Presented as a checklist with "remind me later" (advisory, not gating `ready`):
 | Owner exists, claim replayed | Refused + audited; ownership transfer is a separate admin flow. |
 | Master key file (`JURY_MASTER_KEY_FILE`) rotated/lost | Fail closed with `encryption_key_mismatch`; documented restore-from-backup only. |
 | Wrong installation stored | "Change installation" re-runs Stage 2 safely; pending sessions on the old installation are paused with a reason. |
-| Setup page loops / OAuth fails | App missing or OAuth callback wrong, or the Stage 2/3 order was skipped; create/verify the App, then claim; re-run Stage 1.5 if the origin is stale; `PATCH /app` updates URLs |
+| Setup page loops / OAuth fails | App missing or OAuth callback wrong, or the Stage 2/3 order was skipped; create/verify the App, then claim; re-run Stage 1.5 if the origin is stale (after the App exists, the owner's origin move: ADR-0039) |
 | Origin changed | Validated, audited, App URLs updated; sessions re-login; banner until webhook self-test passes. *ADR-0039:* the webhook URL by `PATCH /app/hook/config`, the callback URL pasted by the owner on GitHub, confirmed by the first sign-in |
 | Bad domain / DNS not pointing at the host | Typed `dns_mismatch` with the records to create; origin is not saved |
 | Ports 80/443 blocked | `tls_unreachable`; the origin may be saved but `ready` is false; checklist for firewall/security group and retry |
@@ -544,6 +570,10 @@ Presented as a checklist with "remind me later" (advisory, not gating `ready`):
     *Amended by ADR-0039 (2026-11-29):* "GitHub App URLs updated via `PATCH /app`" reads "the
     webhook URL updated via `PATCH /app/hook/config`, and the callback URL shown for the owner to
     paste, confirmed by the first sign-in on the new origin".
+    *As built (WP 1-16d):* see Stage 1.5 step 6. Covered by `origin-move.int.test.ts` (a fresh
+    re-auth, the hook update, the sessions ended, the cap, a refused hook update, the restore, and
+    the sign-in on the new origin) and `origin-move.int.test.ts` in `store` (the transaction, the
+    cap, and the pending state). The real round trip with github.com is not yet verified.
 19. With `PUBLIC_URL` set in the environment, the origin field is read-only and a change requires
     env + restart; `doctor` explains the lock.
 20. **The App is created before the owner claim.** A claim attempt with no App returns
@@ -615,7 +645,7 @@ the security test.
 | SU-04 | Is the first owner always the GitHub account that claimed, or can an operator pre-create users? | Claim creates the owner; `create-admin` covers pre-provisioned installs. |
 | SU-05 | Is the bootstrap token log line acceptable, or must it be file-only? | Log line once, plus `jury-forge setup token` to re-print; file-only if the security review asks. |
 | SU-06 | Minimum supported host: does Compose install manage Docker, or assume it? | Assume Docker + Compose present; `doctor` checks versions and refuses unsupported ones. |
-| SU-07 | Can the origin be changed after the GitHub App exists? | Yes, owner-only with re-auth, `PATCH /app`, audited, capped 3/hour (ADR-0021). *ADR-0039:* `PATCH /app/hook/config` for the webhook and a guided paste for the callback; there is no `PATCH /app`. |
+| SU-07 | Can the origin be changed after the GitHub App exists? | Yes, owner-only with re-auth, `PATCH /app`, audited, capped 3/hour (ADR-0021). *ADR-0039:* `PATCH /app/hook/config` for the webhook and a guided paste for the callback; there is no `PATCH /app`. *Built in WP 1-16d (re-auth is a fresh OAuth round trip, owner decision 2026-12-06).* |
 | SU-08 | Is `SETUP_BIND` allowed on a non-loopback interface? | No by default; explicit override only, warned and audited. |
 | SU-09 | Are bare LAN/IP origins supported? | No (DEP-10): local/homelab uses the evaluation mode with a fixture forge or a tunnel + real domain. |
 
