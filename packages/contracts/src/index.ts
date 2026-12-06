@@ -19,6 +19,14 @@ export type {
   TenantJobPayload,
 } from './job-queue.ts';
 export {
+  type AddProviderRequest,
+  AddProviderRequestSchema,
+  type PatchProviderRequest,
+  PatchProviderRequestSchema,
+  PROVIDER_KIND_VALUES,
+  PROVIDER_NAME_MAX,
+} from './providers.ts';
+export {
   type ManifestCallbackQuery,
   ManifestCallbackQuerySchema,
   type OriginMoveRequest,

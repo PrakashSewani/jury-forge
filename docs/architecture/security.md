@@ -115,6 +115,12 @@ a run sends the key in the auth header. (The PoC's F-004.)
   check keys, so one minimal authenticated completion decides (a fixed prompt and no repository
   content, capped at 256 output tokens). A header-unsafe key is refused before any request. No error,
   log line, or audit row carries a key, a response body, or a header (tested).
+- *As built (WP 1-19-2):* the API is owner-only; adding a provider, replacing its key, and deleting it
+  need a re-authentication from the last 5 minutes, and a signed-in session that is not the owner's, or
+  that must re-authenticate, is audited. A `local` provider is resolved, judged against this instance's
+  own listeners, names, and database host, pinned, and audited with its URL and addresses; a refused
+  one is audited too. Each provider call has its own egress for that one origin; provider calls share a
+  rate limit of 10 a minute.
 - In multi-user mode, credential use is a scoped permission.
 
 ### T-04 SSRF

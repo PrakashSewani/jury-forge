@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 merged; WP 1-19-1 written, 1-19-2 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18 and 1-19-1 merged; WP 1-19-2 written; 1-19a next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -19,32 +19,46 @@ one phase `in progress` and exactly one next action.
 
 **Phase:** 1b. **M1.2 (install and setup)** is built through WP 1-17 (PRs #17–#27; 1-17b is merge
 `00d31d1`); its exit, "clean-VM setup reaches claimed" with real github.com, is the owner action below.
-**M1.3 (providers and egress)** has started: WP 1-18, the egress module, is merged (PR #28, merge
-`c499410`). WP 1-19, provider onboarding, is in two pull requests; **WP 1-19-1, the catalog core, is
-written** (below).
+**M1.3 (providers and egress)** has started: WP 1-18, the egress module, is merged (PR #28), and so is
+WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is written**
+(below).
 
-**Branch:** `feat/provider-onboarding` (WP 1-19-1); it lands in `dev` through its pull request.
+**Branch:** `feat/provider-api` (WP 1-19-2); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-19-2, provider onboarding service and API**, after 1-19-1 merges:
-- `/api/v1/providers` (spec §7): add, verify, refresh, list, detail, models, rename, rotate the key,
-  disable, and soft-delete, all owner-only, with the CSRF and fresh re-authentication rules of
-  `requireFreshOwner`, rate limits on add and verify (spec §9), and an audit row for every action,
-  including a refused non-owner attempt;
-- the service that joins the pieces: normalise the URL (`resolveProvider`), build one egress per call
-  (a hosted exact-origin rule, or `pinLocalOrigin` for `local`, which also needs the instance's own
-  ports and the database host as `InstanceSelf`), `fetchCatalog`, `verifyKey`, `enrichModels`, then
-  `createProvider` with the key sealed under `providerKeyContext`;
-- refresh and failure through `refreshCatalog` and `recordRefreshFailure` (the 1-28a cron reuses them);
-- API words over stored ones (`deprecated`, `catalog`/`manual`/`unknown`, the six kinds);
-- `doctor`'s `local` providers: pinned addresses and plain HTTP (carried from 1-18).
+**Next action:** **WP 1-19a, the capability probe** (ADR-0029), after 1-19-2 merges: the auth step
+reuses `verifyKey`'s request shape; structured-output modes on synthetic fixtures; a token budget with
+an estimate shown first; `model_probes`; re-probe triggers; and the binding gate (a model with no
+passing mode cannot be bound). Then WP 1-20 (`complete()`).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
-`PUT /api/v1/providers/:id/models/:modelId/price` is proposed. Three catalog defaults are open to the
-owner too (Q-053: stale after 72 h, no automatic reviewer restore, base price only).
+`PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
+open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, base price only).
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-19-2 provider API)
+
+- **Built:**
+  - **`contracts`:** the add and change request schemas.
+  - **`store`:** rename, status, key replacement (the old secret row is deleted in the same
+    transaction), soft delete (reviewers flagged), `markProviderVerified`, counts, and
+    `recordProviderRefusal` (an audit row that commits outside the failing action).
+  - **`apps/server`:**
+    - `ProviderService` and the routes under `/api/v1/providers`: list, detail, models, add, verify,
+      refresh, rename, enable or disable, replace the key, and delete;
+    - owner only, with the CSRF and fresh re-authentication rules (add, key replacement, and delete
+      need the latter); one egress per call, for that provider's origin only; a `local` host resolved,
+      judged against this instance's own ports, names, and database host, and pinned; a shared rate
+      limit of 10 a minute; and an audit row for every action, refusal, and failure.
+  - **`doctor`:** each provider, a degraded one, a stale catalog, and a `local` provider's pinned
+    addresses, plain HTTP across the network, and a name that no longer resolves to them.
+- **Not built:** the admin price route (owner approval), `refresh-metadata` (a refresh already
+  enriches), the probe routes (1-19a), and the UI (1-41).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `provider-model-discovery.md` ("As built (WP 1-19-2)"), `deployment.md` (routes),
+  `operations.md` (`doctor`), `security.md` T-03, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-19-1 provider catalog core)
 
@@ -1062,6 +1076,28 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-19-2 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (195 modules, 0 violations), licences, 768 unit tests, and 184 integration tests (26 files).
+- `apps/server/src/providers.int.test.ts` (24 tests) runs the real `app` role against PostgreSQL 17,
+  with a scripted fake provider on loopback and undici's `MockAgent` for a hosted one: no session; a
+  signed-in stranger (403, audited); a missing or wrong CSRF token or another Origin; a stale
+  re-authentication (403, audited); a local provider stored with its key sealed to its origin (the
+  ciphertext opens under that context and under no other, and holds no plaintext); an invalid key stores
+  nothing, including where `/models` answers any key; every unsafe local address (this instance's own
+  app and setup ports, link-local, plain HTTP to a public address, an unresolved name) refused before a
+  request and audited; a hosted name that resolves to a private address refused; refresh, deprecation
+  with a flagged reviewer, degraded then recovered, verify, rename, disable, key replacement (a wrong
+  new key leaves the old one), delete (the name is free, the history stays), and the rate limit. No key
+  appears in any log line or audit row.
+- Deliberate break caught: downgrading `add` from a fresh re-authentication to a plain owner session
+  fails the re-authentication test.
+- The store's new operations have their own integration tests (rename, status, key replacement with an
+  atomic secret swap, soft delete, the refusal audit), and `doctor` has two (a mix of local, hosted,
+  degraded, stale, and disabled providers).
+- **Not verified:** the same flows with a real provider and a real owner session in a browser; the CI
+  `image` job for this PR.
 
 **WP 1-19-1 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 
