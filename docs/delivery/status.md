@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-20 merged; WP 1-21 and 1-22 written; M1.4 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-21 and 1-22 merged; WP 1-23 written; 1-24 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/stub-provider` (WP 1-21 and 1-22, one PR); it lands in `dev` through its pull request.
+**Branch:** `feat/webhook-ingest` (WP 1-23); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**30 of 51 Phase 1b work packages remained before this PR; after it, 28.**
+**Phase 1b: 24 of 51 work packages are done after this PR; 27 remain.**
 
-**Next action:** **WP 1-23, webhook ingest** (M1.4): raw-body HMAC, an age check, `webhook_deliveries`
-dedup, event to intent mapping, persist and enqueue in one transaction, 202 in under 300 ms p99. A minimal
-receiver exists since WP 1-16c (`POST /api/webhooks/github`, signature over the raw body, the self-test
-redelivery); 1-23 grows it into the real ingest.
+**Next action:** **WP 1-24, the forge adapter** (M1.4, size L): the `ForgeAdapter` port; the GitHub
+implementation (installation tokens, the diff, contents at a SHA, checks, reviews, comments, the thread
+GraphQL); spike S-D; a contract suite against fixtures. The write queue (1-25), the safety core (1-26),
+the router (1-26a), and the Check Run lifecycle (1-27) build on it.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +40,22 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-23 webhook ingest)
+
+- **Built:**
+  - **`domain` (`webhook.ts`):** `intentOf` maps an event and its payload to one intent or an ignored reason,
+    total for any payload (a property test), plus the replay window (`eventTime`, `isStale`).
+  - **`store` (`webhooks.ts`, migration 0013):** `acceptDelivery` (the delivery row under its unique id,
+    the raw payload as a 30-day artefact, and the job enqueued in the same transaction), `claimDelivery`,
+    `finishDelivery`, installation status and repository upkeep.
+  - **`apps/server` (`webhook-ingest.ts`):** the request path (signature, then size and replay checks, then
+    the one transaction) and the `webhook.ingest` job the `worker` runs, with a hook for the next stage.
+  - **`testkit`:** GitHub payloads as documented, for the fixture replay.
+- **Not built:** sessions and turns from an intent (WP 1-26, 1-31), the Check Run (1-27), the reconciler
+  that recovers a delivery dropped during downtime (1-28).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `security.md` T-08, `data-model.md`, `job-pipeline.md`, Q-057, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-21 stub provider and WP 1-22 secret redaction)
 
@@ -1170,6 +1186,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-23 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (241 modules, 0 violations), licences, 1038 unit
+  tests, and 237 integration tests (31 files).
+- `webhook-intents.test.ts` (45 tests): the fixture replay of every event: review label, Check Run action,
+  opened, reopened, ready, push, close and merge, check suite, comments, review comments, reviews,
+  installations, repository changes, a ping, and an unknown event; a comment never starts a review; and a
+  payload of any shape is ignored, never an error (a property test over arbitrary JSON).
+- `webhooks.int.test.ts` (13 tests): through the real `app` and `worker`: a signed delivery kept and
+  queued and answered 202; a repeat answered 202 with no second job; unsigned, wrongly signed, not JSON,
+  and missing headers refused with nothing kept; a replay and an oversized payload recorded as ignored; **p99
+  under 300 ms** for 100 in a row and 20 at once; no GitHub call, session, or turn in the request; and the
+  worker's mapping, repository upkeep, and installation status with its audit rows.
+- `store/webhooks.int.test.ts` (10 tests, PostgreSQL 17): twelve simultaneous copies, one wins and one job;
+  a failed enqueue stores nothing and the delivery can be sent again; claim and finish happen once.
+- **Not verified:** a real GitHub delivery (the payloads are shaped from the webhook reference, not
+  recorded); the CI `image` job for this PR.
 
 **WP 1-21 and 1-22 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

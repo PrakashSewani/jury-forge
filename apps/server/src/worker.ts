@@ -14,6 +14,7 @@ import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { waitForSignal } from './shutdown.ts';
+import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
 
 export interface RunningWorker {
   poolId: string | null;
@@ -59,6 +60,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
       ...(options.providerEgress === undefined ? {} : { egressFor: options.providerEgress }),
       log: (level, message) => logger[level](message),
     }),
+  );
+  queue.onJob(
+    INGEST_TASK,
+    ingestJobHandler({ store, log: (level, message) => logger[level](message) }),
   );
   const stop = async () => {
     try {

@@ -217,10 +217,17 @@ describe.runIf(runtime)('GitHub setup after the claim (WP 1-16c)', () => {
       expect(await state()).toBe('webhook');
       const first = await deliver(PAYLOAD, ghHeaders('g-1'));
       expect(first.status).toBe(202);
-      expect(first.json()).toEqual({ accepted: true, self_test: true });
+      expect(first.json()).toEqual({
+        accepted: true,
+        self_test: true,
+        duplicate: false,
+        ignored: null,
+      });
       expect((await deliver(PAYLOAD, ghHeaders('g-2'))).json()).toEqual({
         accepted: true,
         self_test: false,
+        duplicate: false,
+        ignored: null,
       });
       expect(await state()).toBe('provider');
 
@@ -243,6 +250,8 @@ describe.runIf(runtime)('GitHub setup after the claim (WP 1-16c)', () => {
       expect((await deliver(PAYLOAD, ghHeaders('g-new'))).json()).toEqual({
         accepted: true,
         self_test: true,
+        duplicate: false,
+        ignored: null,
       });
       const status = (await main('/api/setup/webhook-test', { headers: { cookie } })).json();
       expect(status).toMatchObject({

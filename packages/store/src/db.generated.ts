@@ -442,6 +442,7 @@ export interface WebhookDeliveries {
   event: string;
   id: Generated<string>;
   installation_id: string | null;
+  intent: string | null;
   org_id: string;
   payload_artefact_id: string | null;
   processed_at: Timestamp | null;

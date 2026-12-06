@@ -62,7 +62,9 @@ without another service.
 | Job | Trigger | Queue / key | Tier |
 | --- | ------- | ----------- | ---- |
 | `provider.probe` | The owner confirms a capability probe (`POST …/probe`, WP 1-19a-2) | `queue_name = provider-probe`, one attempt; ids only in the payload | MVP |
-| `webhook.ingest` | Each GitHub delivery | `job_key = delivery_id` (dedup) | MVP |
+| `webhook.ingest` | Each GitHub delivery | Deduplicated by the unique `webhook_deliveries.delivery_id` in the request's own transaction (not by `job_key`); payload carries the delivery row id only; 5 attempts | MVP |
+
+*As built (WP 1-23):* the request path is signature, size and replay checks, then one transaction (delivery row, payload artefact, job). The job reads the stored payload, maps it with `intentOf` (`domain`), keeps `installations` and `repositories` current (a suspended or removed installation stops accepting repository writes), calls the next stage's hook with the intent, and finishes the delivery. The hook has no listener yet: sessions and turns arrive with WP 1-26 and WP 1-31, so a delivery ends `processed` with its intent recorded. A job that fails its fifth attempt marks the delivery `failed`.
 | `session.turn` | Check Run action, `jury:pr-review` label, reply, push (recheck), policy | `queue_name = session:<id>`; `job_key = session:<id>:pending`, replace mode | MVP |
 | `publish.github` | A turn's `publish` step | `queue_name = install:<id>:writes` (the GitHub write queue, ADR-0024 §7) | MVP |
 | `cron: reconciler` | Every 10 min | graphile-worker cron | v1 (the webhook reconciler, capabilities.md) |

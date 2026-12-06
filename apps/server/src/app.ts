@@ -36,6 +36,7 @@ import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
 import { createTlsProbe, type TlsProbe } from './tls-probe.ts';
+import { WebhookIngest } from './webhook-ingest.ts';
 
 export interface RunningApp {
   /** The bound addresses, for tests that listen on port 0. */
@@ -101,7 +102,15 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     github,
     masterKey: env.masterKey,
   });
-  const githubSetup = new GithubSetup({ store, origin, github, masterKey: env.masterKey });
+  // Only enqueues: the `worker` role takes the jobs (a probe, a webhook delivery).
+  const queue = new GraphileJobQueue(store, { databaseUrl: env.databaseUrl });
+  const githubSetup = new GithubSetup({
+    store,
+    origin,
+    github,
+    masterKey: env.masterKey,
+    ingest: new WebhookIngest({ store, queue }),
+  });
   const mover = new OriginMover({
     store,
     origin,
@@ -136,11 +145,10 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     ...(options.providerResolve === undefined ? {} : { resolve: options.providerResolve }),
     ...(options.providerBurst === undefined ? {} : { networkBurst: options.providerBurst }),
   });
-  // Only enqueues: the `worker` role takes the jobs (a probe runs there, not in a request).
   const probes = new ProbeService({
     store,
     auth,
-    queue: new GraphileJobQueue(store, { databaseUrl: env.databaseUrl }),
+    queue,
     ...(options.providerBurst === undefined ? {} : { startBurst: options.providerBurst }),
   });
   const app = buildAppServer({

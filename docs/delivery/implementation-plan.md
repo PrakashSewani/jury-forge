@@ -629,6 +629,15 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-23 is written** (WP 1-21 and 1-22 merged in PR #34).
+- **Built:** the event-to-intent mapper and replay window (`domain`); delivery rows, payload artefacts,
+  and installation and repository upkeep (`store`, migration 0013); the request path and the
+  `webhook.ingest` job (`apps/server`); GitHub payload fixtures (`testkit`).
+- **The exit:** fixture replay passes; a duplicate delivery gives one job (twelve simultaneous copies, one
+  wins); 202 under 300 ms at p99.
+- **Carried forward:** WP 1-26 and 1-31 give the intent hook its listener; WP 1-28 recovers a delivery
+  dropped during downtime.
+
 **Progress (2026-12-06): WP 1-21 and 1-22 are written** (WP 1-20 merged in PR #33).
 - **Built:** the redaction ruleset and `redactSecrets`; `complete()`'s `scrub` hook and the instance
   gateway's use of it; and the stub provider with `pnpm dev:stub`.
