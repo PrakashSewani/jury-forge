@@ -143,6 +143,10 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The review could not safely assemble its request.',
       remedy: 'Request the review again; if it repeats, report it.',
     },
+    prompt_drift: {
+      what: 'The review request no longer matched what was planned.',
+      remedy: 'Request the review again.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

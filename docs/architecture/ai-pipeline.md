@@ -77,6 +77,17 @@ bounded by the provider token bucket. **PR review runs no model tool loop**: the
 pre-planned. In **T2 branch review (v1.1)**, a reviewer can use read-only tools (retrieval, file
 read, symbol lookup) through the gateway.
 
+*As built (WP 1-32, 2026-12-07):* the `juror` step (`packages/pipeline/src/juror/`) is the MVP's `review`: one built-in Correctness reviewer, one call, no tool
+loop. It rebuilds the prompt with a fresh nonce and **checks it against the hash the `prompt` step recorded** (`prompt_drift` if the plan, the
+diff, or the rules moved: nothing is sent); it never runs on a plan with nothing reviewable (`nothing_to_review`). The call goes through the gateway
+in the mode the model's probe chose, with the strict `JurorOutputSchema` (`contracts`): `summary` (at most 500 characters) and at most 30 findings,
+each with `file`, `line` (and `startLine` not after it), `severity` from the four-level scale (ADR-0032), `category`, `title` (120), `body` (2,000),
+**`evidence` required** (2,000), `confidence` between 0 and 1, and an optional `suggestion`. **An unknown field, a missing evidence, or an unknown
+severity is a terminal failure, not something quietly accepted or mapped.** The caps are Q-031's: output at most 4,000 tokens, input at most the
+model's cap, one call at most five minutes. The step's output numbers the findings in the order the model gave them and records the model, mode,
+endpoint, finish reason, token usage, redaction counts, the request and response artefact ids, and the prompt hash. Findings are proposals: the next
+step (`ground`, WP 1-33) checks each against the commit.
+
 ### `ground` (code)
 
 Every finding is checked against the reviewed SHA:

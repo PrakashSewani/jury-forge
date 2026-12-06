@@ -40,6 +40,17 @@ export type {
   JobSpec,
   TenantJobPayload,
 } from './job-queue.ts';
+export {
+  FINDING_CATEGORIES,
+  type Finding,
+  type FindingCategory,
+  FindingSchema,
+  type JurorOutput,
+  JurorOutputSchema,
+  MAX_FINDINGS_PER_JUROR,
+  SEVERITIES,
+  type Severity,
+} from './juror-output.ts';
 export type { ModelCallInput, ModelCallOutput, ModelGateway } from './model-gateway.ts';
 export {
   type AddProviderRequest,

@@ -18,6 +18,7 @@ const reviewer: PromptReviewer = {
   role: 'correctness',
   slug: 'correctness',
   versionId: 'v1',
+  providerModelId: 'pm1',
   operatorNotes: null,
   inputCapTokens: 100_000,
 };

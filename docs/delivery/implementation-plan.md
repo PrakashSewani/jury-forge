@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-32 is written** (WP 1-31 merged in PR #44).
+- **Built:** the juror's strict output schema and the `juror` step.
+- **The exit:** the stub path passes through the real gateway (a scripted provider); "a real PR gets findings" is not verified (no provider key here).
+- **Carried forward:** WP 1-33 reads `juror.findings` and grounds them; WP 1-34 runs the steps as a job and publishes; WP 1-44 is the labelled eval.
+
 **Progress (2026-12-07): WP 1-31 is written** (WP 1-30 merged in PR #43).
 - **Built:** the prompt builder, the prompt files, the data blocks with nonce escaping, the `prompt` step, and the worker's prompt check.
 - **The exit:** injection corpus v0 does not change the trusted text (containment proved for sixteen payloads in six places).
