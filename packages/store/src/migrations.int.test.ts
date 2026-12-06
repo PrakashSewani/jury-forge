@@ -76,6 +76,7 @@ const MIGRATIONS = [
   '0014_write_gates',
   '0015_turn_actor',
   '0016_check_runs',
+  '0017_session_head',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';

@@ -334,6 +334,15 @@ optional; sandboxed test/build tools can be added later behind an explicit capab
 - When an automatic or manual trigger is active, **incremental review** covers only the new commits'
   diff, and open findings are never repeated.
 
+*As built (WP 1-39, 2026-12-07, the basic form):* **a `synchronize` event moves the session to a new generation.** The session remembers the head its generation is for (`pr_sessions.head_sha`, migration 0017,
+set when the first review is admitted); a push that names the head already recorded is a redelivery and moves nothing (so budgets are not counted twice), and two events at once move it once (a compare-and-swap on the
+generation). In the same transaction the turns of older generations that have not finished (`queued` or `running`, a review or a reply) become `superseded` with `stop_reason = generation_moved`, and the change is
+audited (`session.pushed`, before and after, with the number of turns stopped). **A stale turn never publishes**, by two independent guards: the runner compares the session's generation before every step and ends the
+turn, and the publish step refuses a pull request whose head is no longer the one it read (`head_moved`). The old head's Check Run is completed as **cancelled** ("Stopped: a newer commit was pushed, so this review no
+longer matches the pull request.") rather than left in progress. **A push starts nothing**: automatic review is opt-in config-as-code, and a manual request is the way in; a push to a pull request with no session
+creates none. **Findings are left as they are**: ADR-0024 §5 replaced the plan's `needs_recheck` with re-anchoring (`fix_candidate`, `outdated`), which is WP 2-08, so until then a finding whose code a push changed is not
+detected (Q-074). The pull request being closed or merged does not yet archive the session.
+
 ## 5. Resolution protocol
 
 Resolution has three modes: **`suggest` (default)**, **`auto`**, and **`off`**. There are no slash

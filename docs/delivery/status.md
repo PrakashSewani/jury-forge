@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-37 merged (M1.5, the first review, is complete); WP 1-38 written; 1-39 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-38 merged (M1.5, the first review, is complete); WP 1-39 written; 1-40 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,13 +23,13 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/feedback` (WP 1-38); it lands in `dev` through its pull request.
+**Branch:** `feat/push-handling` (WP 1-39); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 41 of 51 work packages are done after this PR; 10 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 42 of 51 work packages are done after this PR; 9 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-39, push handling (basic)**: a `synchronize` event moves the session's generation (budgets count again), cancels the stale job, and marks the findings for recheck, so a turn that was
-started for an old head never publishes (head_moved already stops a post; this makes the stop early and the state honest). Then the UI work packages 1-40 to 1-43, the eval harness 1-44, fault injection 1-45, and the
+**Next action:** **WP 1-40, the UI shell** (the first of the UI work packages 1-40 to 1-43): Vite + React + TanStack, design tokens, layout, auth guard, error-taxonomy mapping, command palette; exit: a Playwright
+smoke test and a clean axe run. The backend the UI needs is built: the setup and provider APIs, the feedback API, and the sessions' data. Then 1-41 to 1-43, the eval harness 1-44, fault injection 1-45, and the
 owner-only 1-46 to 1-48.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
@@ -39,6 +39,14 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-39 push handling, basic)
+
+- **Built:** `advanceGeneration` (the store: one transaction, a compare-and-swap on the generation, the turns of older generations superseded, one audit row) and migration 0017 (`pr_sessions.head_sha`, expand-only,
+  nullable); `handlePush` (the server: moves the session and completes the old head's Check Run as cancelled) wired into the worker's ingest; admission records the head the first time; the Check Run's new
+  `pr_pushed` cancel text.
+- **Not yet:** re-anchoring and rechecking findings (WP 2-08; Q-074), archiving a session when its pull request closes, and a review started by a push (automatic review is opt-in config-as-code, later).
+- **Open question:** Q-074 (the plan's `needs_recheck` against ADR-0024's re-anchoring: I followed the ADR).
 
 ### Landed this session (2026-12-07, WP 1-38 feedback on a finding)
 
@@ -1349,6 +1357,19 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-39 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (361 modules, 0 violations), licences, 1457 unit
+  tests, and 379 integration tests (50 files).
+- Integration, store (PostgreSQL 17): a new head moves the generation once and supersedes exactly the `queued` and `running` turns of older generations (a review, a reply, but not a completed one), audited with before and
+  after; a redelivery (the same head) moves nothing and audits nothing; **three events for the same head at once move it once**; a turn already for the new generation is left alone until the next push; a pull request with
+  no session, or another installation, touches nothing. The migration tests list 0017 and revert and reapply it.
+- Integration, end to end (PostgreSQL 17, the real queue and runner and adapter, the fake GitHub, a model call held open): **EXIT: a review in flight when the pull request is pushed never publishes** (no review
+  posted, no finding recorded, the turn `superseded:generation_moved`), **and its Check Run is completed as cancelled with the new text**; a redelivered push is ignored and a new head moves on again, leaving a finished
+  review and its findings untouched; a push to a pull request with no session creates no session and makes no write to the host; a review requested after a push runs at the new generation and publishes.
+- **Three deliberate breaks each failed the right tests:** the generation not moving (seven tests, including the exit); the Check Run not completed (the exit); a redelivery treated as a push (four). Restored.
+- **Not verified:** a real `synchronize` delivery from GitHub (Q-058); a push during a real model call.
 
 **WP 1-38 locally (2026-12-07):**
 

@@ -319,6 +319,10 @@ sync only in the two directions a person's resolve or unresolve implies, never o
 capped at 500 characters, one verdict a person a finding, audited with before and after. It can suppress a finding on one pull request only (`wrong`), never a category or a repository, and it cannot change a status.
 A reason is a person's text: it is stored and shown as data, never given to a model in the MVP.
 
+*As built (WP 1-39, T-05):* **a review is never published about commits that are no longer the pull request's**: the generation guard (every step) and the head guard (publish) are independent, and a push
+also stops the turns in their own records, so nothing is left reading as running that will never finish. Handling a push is idempotent and audited, and it only reads the intent's own repository and pull request number
+against the instance's installations, so a delivery for another installation touches nothing.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.
