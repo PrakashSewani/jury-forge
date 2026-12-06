@@ -442,6 +442,36 @@ shows the estimate first, rate-limits and audits a run, and refuses to bind a mo
   key, so the probe always passes an explicit one (`not-needed` for a server that takes none).
 - **Open to the owner:** Q-054.
 
+## As built (WP 1-19a-2, 2026-12-06)
+
+The probe's store, routes, worker job, and the binding gate over the engine of WP 1-19a-1.
+
+- **Routes** (owner only; model ids are percent-encoded in the path, since they contain `/` and `:`):
+  - `POST /api/v1/providers/:id/models/:modelId/probe` with no `confirm` answers 200 with the estimate
+    (18 calls, about 27,000 tokens, a ceiling of 60,000) and the route that would be probed, and runs
+    nothing. With `"confirm": true` it answers 202 with a `running` probe. The route is the one asked
+    for, else the first of chat, then messages that the model offers. A route the model does not offer is
+    `endpoint_not_offered`; one that cannot be probed (`responses`) is `endpoint_unsupported`.
+  - `GET …/probes` lists the model's probes, newest first, with per-mode results and behaviour, and for
+    each route the model offers whether it is bindable now and why not.
+  - Refusals: `probe_running` (409), `provider_disabled`, `model_deprecated` (409), `rate_limited` (429),
+    `model_not_found` and `provider_not_found` (404), and the usual `not_signed_in`, `not_owner`, and
+    `csrf_failed`.
+- **Where it runs.** The request writes a `running` row and enqueues a `provider.probe` job in one
+  transaction; the `worker` runs it with one attempt and writes the report, so a probe survives the
+  request and a crash is answered by a sweep rather than a second spend. One probe runs at a time, for
+  any model. A probe still `running` after 30 minutes is failed as `abandoned` when the next probe starts
+  or the history is read.
+- **The gate** (`checkBindable`, §3): a model is bindable on a route only when it is available, its
+  provider is live and not disabled, the route is one it offers, and the latest probe for that route
+  passed at the current probe version and `ai` version against the routes the model offers now. Otherwise
+  it says why: `never_probed`, `probe_running`, `probe_failed`, `probe_stale` (a new probe version, a new
+  SDK, or changed routes), `endpoint_not_supported`, `model_deprecated`, `provider_unavailable`, or
+  `model_not_found`. No binding API exists yet; the reviewer binding (WP 1-26a, 1-43) calls this function
+  and must refuse on any reason but a pass.
+- **Not built:** the re-probe after 3 consecutive structured-output failures in real turns (it needs
+  turns, M1.5); the `responses` route; showing the gate in the model list (WP 1-41).
+
 ## Metrics
 
 - Provider add success rate on the first attempt, by kind, and the error codes of failures.

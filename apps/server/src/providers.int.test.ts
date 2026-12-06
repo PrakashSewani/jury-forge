@@ -1,37 +1,24 @@
-// WP 1-19-2 through the real `app` role against PostgreSQL 17: the owner's provider API
-// (provider-model-discovery §1 to §4, §7, §9; ADR-0030). The provider is a scripted fake on loopback
-// (a `local` kind) or undici's MockAgent (a hosted kind). The master key, sealing, the store, the
-// egress module, and the routes are real.
-
-import { randomBytes } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { open } from '@jury-forge/crypto';
 import { createEgress, type EgressRule } from '@jury-forge/gateway';
-import {
-  createStore,
-  instanceOrgId,
-  listProviderModels,
-  migrate,
-  readOwner,
-  readProviderKey,
-  type Store,
-  signIn,
-  stampReauth,
-} from '@jury-forge/store';
+import { instanceOrgId, listProviderModels, migrate, readProviderKey } from '@jury-forge/store';
 import { requireContainerRuntime, startPostgres } from '@jury-forge/testkit';
 import pg from 'pg';
 import { MockAgent } from 'undici';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { csrfFor, sha256 } from './auth-service.ts';
-import { type Booted, boot, call, claim, HOST, ORIGIN, type Reply } from './github.fixture.ts';
+import type { boot } from './github.fixture.ts';
+import {
+  addBody,
+  GOOD,
+  OTHER,
+  rows,
+  type Setup,
+  setup as setupAt,
+  teardown,
+} from './provider.fixture.ts';
 
 const runtime = await requireContainerRuntime();
 
 let container: Awaited<ReturnType<typeof startPostgres>>;
-const SESSION = '__Host-jf_session';
-const GOOD = 'sk-good-0123456789abcdefSECRET';
-const OTHER = 'sk-other-9876543210fedcbaSECRET';
 
 async function migratedDatabase(name: string): Promise<string> {
   const admin = new pg.Client({ connectionString: container.getConnectionUri() });
@@ -47,172 +34,8 @@ async function migratedDatabase(name: string): Promise<string> {
   return url.toString();
 }
 
-/** A scripted OpenAI-style provider on loopback. */
-class FakeProvider {
-  server!: Server;
-  port = 0;
-  models = ['m1', 'm2'];
-  goodKey = GOOD;
-  /** `/models` answers any key, as CommandCode's does. */
-  publicModels = false;
-  modelsStatus = 200;
-  seen: { method: string; url: string; auth: string | undefined }[] = [];
-
-  async start(): Promise<void> {
-    this.server = createServer((request: IncomingMessage, response: ServerResponse) => {
-      const auth = request.headers.authorization;
-      this.seen.push({ method: request.method ?? '', url: request.url ?? '', auth });
-      const good = auth === `Bearer ${this.goodKey}`;
-      const send = (status: number, body: unknown) => {
-        response.writeHead(status, { 'content-type': 'application/json' });
-        response.end(JSON.stringify(body));
-      };
-      request.resume();
-      if (request.url === '/v1/models') {
-        if (this.modelsStatus !== 200) return send(this.modelsStatus, { error: 'boom' });
-        if (!good && !this.publicModels) return send(401, { error: 'bad key' });
-        return send(200, { object: 'list', data: this.models.map((id) => ({ id })) });
-      }
-      if (request.url === '/v1/chat/completions') {
-        return good ? send(200, { choices: [] }) : send(401, { error: 'bad key' });
-      }
-      return send(404, {});
-    });
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
-    this.port = (this.server.address() as AddressInfo).port;
-  }
-
-  stop(): void {
-    this.server.closeAllConnections();
-    this.server.close();
-  }
-
-  get url(): string {
-    return `http://127.0.0.1:${this.port}`;
-  }
-}
-
-/** One signed-in client of the provider API. */
-class Api {
-  readonly booted: Booted;
-  readonly cookie: string;
-  readonly csrf: string;
-  constructor(booted: Booted, token: string) {
-    this.booted = booted;
-    this.cookie = `${SESSION}=${token}`;
-    this.csrf = csrfFor(token);
-  }
-
-  send(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
-    path: string,
-    body?: Record<string, unknown>,
-    options: { csrf?: 'body' | 'header' | 'none' | string; origin?: string | null } = {},
-  ): Promise<Reply> {
-    const mode = options.csrf ?? 'body';
-    const token = mode === 'body' || mode === 'header' ? this.csrf : mode === 'none' ? null : mode;
-    const headers: Record<string, string> = { host: HOST, cookie: this.cookie };
-    if (method !== 'GET') {
-      if (options.origin !== null) headers['origin'] = options.origin ?? ORIGIN;
-      if (token !== null && mode !== 'header') headers['x-csrf-token'] = '';
-      delete headers['x-csrf-token'];
-      if (token !== null && mode === 'header') headers['x-csrf-token'] = token;
-    }
-    const payload =
-      method === 'GET'
-        ? undefined
-        : { ...(body ?? {}), ...(token !== null && mode !== 'header' ? { csrf: token } : {}) };
-    if (payload !== undefined) headers['content-type'] = 'application/json';
-    return call(`http://127.0.0.1:${this.booted.app.appPort}${path}`, {
-      method,
-      headers,
-      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
-    });
-  }
-
-  get(path: string) {
-    return this.send('GET', path);
-  }
-  post(path: string, body?: Record<string, unknown>, options?: Parameters<Api['send']>[3]) {
-    return this.send('POST', path, body, options);
-  }
-  patch(path: string, body: Record<string, unknown>, options?: Parameters<Api['send']>[3]) {
-    return this.send('PATCH', path, body, options);
-  }
-  delete(path: string, options?: Parameters<Api['send']>[3]) {
-    return this.send('DELETE', path, undefined, options);
-  }
-}
-
-interface Setup {
-  booted: Booted;
-  store: Store;
-  url: string;
-  owner: Api;
-  /** A session that has not re-authenticated. */
-  stale: Api;
-  stranger: Api;
-  provider: FakeProvider;
-}
-
-async function sessionFor(
-  booted: Booted,
-  store: Store,
-  who: { githubId: number; login: string },
-  stamped: boolean,
-): Promise<Api> {
-  const token = randomBytes(32).toString('base64url');
-  const { sessionId, userId } = (await signIn(store, {
-    claimant: { ...who, name: null, avatarUrl: null },
-    sessionHash: sha256(token),
-  })) as { sessionId: string; userId: string };
-  if (stamped) expect(await stampReauth(store, { sessionId, userId })).toBe(true);
-  return new Api(booted, token);
-}
-
-async function setup(name: string, app: Parameters<typeof boot>[1] = {}): Promise<Setup> {
-  const url = await migratedDatabase(name);
-  const provider = new FakeProvider();
-  await provider.start();
-  const booted = await boot(url, { ...app, app: { providerBurst: 1000, ...(app.app ?? {}) } });
-  await claim(booted);
-  const store = createStore({ databaseUrl: url, maxConnections: 4 });
-  const owner = (await readOwner(store)) as NonNullable<Awaited<ReturnType<typeof readOwner>>>;
-  const who = { githubId: owner.githubId, login: owner.login };
-  return {
-    booted,
-    store,
-    url,
-    provider,
-    owner: await sessionFor(booted, store, who, true),
-    stale: await sessionFor(booted, store, who, false),
-    stranger: await sessionFor(booted, store, { githubId: 424242, login: 'stranger' }, true),
-  };
-}
-
-async function teardown(s: Setup): Promise<void> {
-  s.provider.stop();
-  await s.booted.app.stop();
-  await s.store.destroy();
-}
-
-async function rows<T>(url: string, text: string): Promise<T[]> {
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  try {
-    return (await client.query(text)).rows as T[];
-  } finally {
-    await client.end();
-  }
-}
-
-const addBody = (s: Setup, over: Record<string, unknown> = {}) => ({
-  kind: 'local',
-  name: 'ollama',
-  base_url: s.provider.url,
-  api_key: GOOD,
-  ...over,
-});
+const setup = async (name: string, app: Parameters<typeof boot>[1] = {}) =>
+  setupAt(await migratedDatabase(name), app);
 
 describe.runIf(runtime)('the provider API (WP 1-19-2)', () => {
   beforeAll(async () => {

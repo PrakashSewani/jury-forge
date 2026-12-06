@@ -30,6 +30,13 @@ Project agents are repo-controlled prompts. Only load them from a repository you
 - If the subagent extension is not installed, run the chain manually in the same order, writing
   each artefact to `docs/` before moving on. See `.agents/skills/project-chain/SKILL.md`.
 
+## Claude Code
+
+`.claude/agents/<role>.md` is a thin wrapper for each role: the same `name` and `description`, Claude
+Code's tool names (`read` is `Read`, `find` and `ls` are `Glob`, and so on), and a pointer back to the
+file here. Edit the role here, not in the wrapper. `scripts/agent-config.test.ts` fails when a wrapper
+and its source disagree, or when a role has no wrapper.
+
 ## Chain example
 
 ```text

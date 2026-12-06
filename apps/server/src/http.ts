@@ -50,7 +50,12 @@ import {
 import { addOriginMoveRoutes, type OriginMovePort } from './origin-move-routes.ts';
 import type { PendingMoveView } from './origin-move-service.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
-import { addProviderRoutes, type ProviderPort } from './provider-routes.ts';
+import {
+  addProbeRoutes,
+  addProviderRoutes,
+  type ProbePort,
+  type ProviderPort,
+} from './provider-routes.ts';
 import {
   appCreatedPage,
   type HomeSetup,
@@ -96,6 +101,8 @@ export interface AppServerOptions {
   originMove?: OriginMovePort;
   /** The owner's provider API (WP 1-19-2); it needs `auth`. */
   providers?: ProviderPort;
+  /** The owner's capability probes (WP 1-19a-2); they need `auth`. */
+  probes?: ProbePort;
   /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
   github?: GithubSetupPort;
   /** `TRUSTED_PROXIES` (WP 1-16c): then `request.ip` is the client behind them. */
@@ -180,7 +187,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  const { auth, github, originMove, providers } = options;
+  const { auth, github, originMove, providers, probes } = options;
   if (auth !== undefined) {
     const homeSetup =
       github === undefined
@@ -210,6 +217,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
     if (github !== undefined) addGithubSetupRoutes(app, auth, github);
     if (originMove !== undefined) addOriginMoveRoutes(app, auth, originMove);
     if (providers !== undefined) addProviderRoutes(app, providers);
+    if (probes !== undefined) addProbeRoutes(app, probes);
   }
 
   // Caddy's on-demand TLS `ask` (deployment.md §4): 200 allows a certificate, anything else refuses.

@@ -629,6 +629,15 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-19a-2 is written** (WP 1-19a-1 merged in PR #31).
+- **Built (1-19a-2):** `store` `probes.ts` (start, finish, sweep, reads, and the binding gate
+  `checkBindable`); the `provider.probe` job in the `worker`; `ProbeService` and the probe routes; the
+  shared `provider-access.ts`; and, at the owner's request, `CLAUDE.md`, `.claude/` wrappers over the
+  shared agents and skills, the `work-package` skill, and a test that keeps them in step.
+- **Carried forward:** WP 1-26a and 1-43 call `checkBindable` when a reviewer is bound; M1.5 adds the
+  re-probe after 3 consecutive structured-output failures; WP 1-41 shows the gate in the model list;
+  WP 1-20 uses the chosen mode.
+
 **Progress (2026-12-06): WP 1-19a-1 is written** (WP 1-19-2 merged in PR #30). WP 1-19a is two pull
 requests (owner, 2026-12-06): the engine (1-19a-1), then the store, routes, and gate (1-19a-2).
 - **Built (1-19a-1):** `domain` `probe.ts` (the judgement and the mode choice); `gateway/src/probe/`

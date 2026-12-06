@@ -6,6 +6,8 @@ Thumbs.db
 *.swp
 
 # Secrets and local config
+.claude/settings.local.json
+.claude/worktrees/
 .env
 .env.*
 !.env.example

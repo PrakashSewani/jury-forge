@@ -7,7 +7,13 @@
 
 import { hostname, networkInterfaces } from 'node:os';
 import type { Egress, EgressRule, Resolve } from '@jury-forge/gateway';
-import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@jury-forge/store';
+import {
+  checkReadiness,
+  createStore,
+  GraphileJobQueue,
+  readSetupState,
+  readTokenStatus,
+} from '@jury-forge/store';
 import type { Logger } from 'pino';
 import { AuthService } from './auth-service.ts';
 import { createDnsLookup, type DnsLookup } from './dns-check.ts';
@@ -24,6 +30,7 @@ import {
 } from './master-key-check.ts';
 import { OriginMover } from './origin-move-service.ts';
 import { OriginService } from './origin-service.ts';
+import { ProbeService } from './probe-service.ts';
 import { ProviderService } from './provider-service.ts';
 import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
@@ -54,7 +61,7 @@ export interface StartAppOptions {
   providerEgress?: (rule: EgressRule) => Egress;
   /** Resolves a `local` provider's host; defaults to the system resolver. */
   providerResolve?: Resolve;
-  /** Calls that may reach a provider each minute; defaults to 10. Tests raise it. */
+  /** Calls that may reach a provider (and probes that may start) each minute; tests raise it. */
   providerBurst?: number;
 }
 
@@ -129,11 +136,19 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     ...(options.providerResolve === undefined ? {} : { resolve: options.providerResolve }),
     ...(options.providerBurst === undefined ? {} : { networkBurst: options.providerBurst }),
   });
+  // Only enqueues: the `worker` role takes the jobs (a probe runs there, not in a request).
+  const probes = new ProbeService({
+    store,
+    auth,
+    queue: new GraphileJobQueue(store, { databaseUrl: env.databaseUrl }),
+    ...(options.providerBurst === undefined ? {} : { startBurst: options.providerBurst }),
+  });
   const app = buildAppServer({
     logger,
     origin,
     auth,
     providers,
+    probes,
     github: githubSetup,
     originMove: mover,
     trustedProxies: env.trustedProxies,

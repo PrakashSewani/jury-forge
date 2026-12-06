@@ -17,10 +17,10 @@ choose a runtime that serves the product rather than one that constrains it.
 ## Current phase
 
 **Phase 0 (G0) and Phase 1a (technology and approach) are done (2026-11-16). Phase 1b — walking
-skeleton — is in progress: the owner said go on 2026-11-27. M1.0 (repository and CI) has its exit
-evidence, spikes S-A and S-C included (2026-11-28); M1.1 is complete (2026-11-28), and M1.2 is in
-progress. The six MVP-gate specs were approved on 2026-11-28. The current milestone and next action
-are in [`docs/delivery/status.md`](docs/delivery/status.md).**
+skeleton — is in progress: the owner said go on 2026-11-27. M1.0 to M1.2 (repository and CI, the
+queue and turn runner, install and setup) are built; M1.3 (providers and egress) is in progress. The
+six MVP-gate specs were approved on 2026-11-28. The current milestone, what is verified, and the
+single next action are in [`docs/delivery/status.md`](docs/delivery/status.md).**
 
 The stack is accepted (ADR-0026, `docs/architecture/technical-approach.md`). Implementation
 follows [`docs/delivery/implementation-plan.md`](docs/delivery/implementation-plan.md), one
@@ -105,7 +105,11 @@ Rules for the chain:
 
 The role definitions live in [`.pi/agents/`](.pi/agents/). The orchestration skill lives in
 [`.agents/skills/project-chain/SKILL.md`](.agents/skills/project-chain/SKILL.md). The canonical
-workflow prompt is [`.pi/prompts/docs-chain.md`](.pi/prompts/docs-chain.md).
+workflow prompt is [`.pi/prompts/docs-chain.md`](.pi/prompts/docs-chain.md). The working procedure for
+one work package is [`.agents/skills/work-package/SKILL.md`](.agents/skills/work-package/SKILL.md).
+Claude Code reads [`CLAUDE.md`](CLAUDE.md), `.claude/agents/`, and `.claude/skills/`: thin wrappers
+that point at the files above, which stay the single source (`scripts/agent-config.test.ts` checks
+that they agree).
 
 ## The seven rules
 

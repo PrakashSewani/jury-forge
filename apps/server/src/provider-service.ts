@@ -18,18 +18,16 @@ import {
   PatchProviderRequestSchema,
   parseSetupRequest,
 } from '@jury-forge/contracts';
-import { type MasterKey, open, seal } from '@jury-forge/crypto';
+import { type MasterKey, seal } from '@jury-forge/crypto';
 import {
   createTokenBucket,
   type ProviderKind,
   type ProviderRejection,
-  presetOf,
   resolveProvider,
   takeToken,
   type WireKind,
 } from '@jury-forge/domain';
 import {
-  createEgress,
   type Egress,
   type EgressRule,
   enrichModels,
@@ -56,7 +54,6 @@ import {
   ProviderStoreError,
   providerModelCounts,
   readProvider,
-  readProviderKey,
   recordProviderRefusal,
   recordRefreshFailure,
   refreshCatalog,
@@ -66,6 +63,14 @@ import {
   setProviderStatus,
 } from '@jury-forge/store';
 import type { AuthService } from './auth-service.ts';
+import {
+  adapterOf,
+  authorizeOwnerAction,
+  egressForRule,
+  openProviderKey,
+  ProviderKeyUnreadableError,
+  ruleOf,
+} from './provider-access.ts';
 import { type ModelView, modelView, type ProviderView, providerView } from './provider-view.ts';
 import { SetupProblem } from './setup-service.ts';
 
@@ -441,40 +446,21 @@ export class ProviderService {
 
   // ---- pieces ------------------------------------------------------------------------------
 
-  /**
-   * The owner's session, and for the credential actions a fresh re-authentication. A signed-in
-   * session that is not the owner's, or one that must re-authenticate, is audited (spec §10).
-   */
-  async #authorize(
+  /** The owner's session, and for the credential actions a fresh re-authentication. */
+  #authorize(
     action: string,
     level: 'owner' | 'fresh',
     token: string | undefined,
     form: Form,
     context: ProviderContext,
   ): Promise<ActiveSession> {
-    try {
-      return level === 'fresh'
-        ? await this.#o.auth.requireFreshOwner(token, form)
-        : await this.#o.auth.requireOwner(token, form);
-    } catch (error) {
-      if (
-        error instanceof SetupProblem &&
-        (error.code === 'not_owner' || error.code === 'reauth_required')
-      ) {
-        const session = await this.#o.auth.session(token);
-        await this.#refused(
-          'provider.refused',
-          null,
-          {
-            type: 'user',
-            id: session?.user.userId ?? null,
-          },
-          context,
-          { action, code: error.code },
-        );
-      }
-      throw error;
-    }
+    return authorizeOwnerAction(this.#o.auth, this.#o.store, {
+      action,
+      level,
+      token,
+      form,
+      context,
+    });
   }
 
   /** The rule for a provider being added; a `local` one is resolved, judged, and pinned (ADR-0030). */
@@ -516,25 +502,21 @@ export class ProviderService {
 
   #egress(rule: EgressRule): Egress {
     if (this.#o.egressFor !== undefined) return this.#o.egressFor(rule);
-    return createEgress({
-      rules: [rule],
-      // A `local` server is on this network: it is reached directly, never through the proxy.
-      proxyUrl: rule.kind === 'hosted' ? (this.#o.proxyUrl ?? null) : null,
-    });
+    return egressForRule(rule, this.#o.proxyUrl ?? null);
   }
 
   async #openKey(provider: ProviderRow): Promise<string | null> {
-    if (!provider.hasKey) return null;
-    const stored = await readProviderKey(this.#o.store, provider.id);
-    if (stored === null) return null;
     try {
-      return open(this.#o.masterKey, stored.sealed, stored.context).toString('utf8');
-    } catch {
-      throw new SetupProblem(
-        500,
-        'provider_key_unreadable',
-        'The stored key does not open under this instance. Replace the key.',
-      );
+      return await openProviderKey(this.#o.store, this.#o.masterKey, provider);
+    } catch (error) {
+      if (error instanceof ProviderKeyUnreadableError) {
+        throw new SetupProblem(
+          500,
+          'provider_key_unreadable',
+          'The stored key does not open under this instance. Replace the key.',
+        );
+      }
+      throw error;
     }
   }
 
@@ -577,29 +559,6 @@ export class ProviderService {
 
 function actorOf(session: ActiveSession): { type: string; id: string } {
   return { type: 'user', id: session.user.userId };
-}
-
-function ruleOf(provider: ProviderRow): EgressRule {
-  if (provider.kind === 'local') {
-    return {
-      kind: 'local',
-      origin: provider.allowedOrigin,
-      addresses: provider.pinnedAddresses ?? [],
-    };
-  }
-  return { kind: 'hosted', origin: provider.allowedOrigin };
-}
-
-function adapterOf(provider: ProviderRow) {
-  return {
-    wire: provider.kind,
-    kind: kindOf(provider),
-    baseUrl: provider.baseUrl,
-  };
-}
-
-function kindOf(provider: ProviderRow): ProviderKind {
-  return presetOf(provider.kind, provider.allowedOrigin);
 }
 
 function hasText(value: unknown): boolean {
