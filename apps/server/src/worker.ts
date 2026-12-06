@@ -1,15 +1,18 @@
 // The `worker` role (deployment.md §3): takes queue jobs and runs cron, with the ADR-0037
-// heartbeat. No task is registered yet; the turn and cron tasks arrive with M1.5 and WP 1-28a.
+// heartbeat. It runs the `provider.probe` job (WP 1-19a-2); the turn and cron tasks arrive with M1.5
+// and WP 1-28a.
 // The image runs it as `main.js worker`. On SIGTERM it stops taking jobs and waits for running
 // ones, aborting them after graphile-worker's 5 s timeout, so the Compose stop grace period is
 // above that (spike S-A R4). A fenced worker exits 1 and the restart policy starts a fresh one.
 // It refuses to start when the master key does not open the key probe (WP 1-15a).
 
+import type { Egress, EgressRule } from '@jury-forge/gateway';
 import { createStore, GraphileJobQueue, type QueueLogLevel } from '@jury-forge/store';
 import type { Logger } from 'pino';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
+import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { waitForSignal } from './shutdown.ts';
 
 export interface RunningWorker {
@@ -24,6 +27,8 @@ export interface StartWorkerOptions {
   logger: Logger;
   /** Defaults to the queue's 30 s (ADR-0037); tests shorten it. */
   heartbeatMs?: number;
+  /** Builds the egress for a provider call; defaults to the real module, tests pass a fake network. */
+  providerEgress?: (rule: EgressRule) => Egress;
 }
 
 export async function startWorker(options: StartWorkerOptions): Promise<RunningWorker> {
@@ -45,6 +50,16 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     onFenced: (poolId) => onFenced(poolId),
     log: (level: QueueLogLevel, message: string) => logger[level](message),
   });
+  queue.onJob(
+    PROBE_TASK,
+    probeJobHandler({
+      store,
+      masterKey: env.masterKey,
+      proxyUrl: process.env['HTTPS_PROXY'] ?? process.env['https_proxy'] ?? null,
+      ...(options.providerEgress === undefined ? {} : { egressFor: options.providerEgress }),
+      log: (level, message) => logger[level](message),
+    }),
+  );
   const stop = async () => {
     try {
       await queue.stop();

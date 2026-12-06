@@ -121,6 +121,11 @@ a run sends the key in the auth header. (The PoC's F-004.)
   own listeners, names, and database host, pinned, and audited with its URL and addresses; a refused
   one is audited too. Each provider call has its own egress for that one origin; provider calls share a
   rate limit of 10 a minute.
+- *As built (WP 1-19a-2):* a probe spends the operator's tokens, so it is the owner's only, needs the
+  CSRF token, shows its estimate before it runs, is limited to 3 starts a minute and one running at a
+  time, and is capped by a token budget enforced in code. It sends only built-in synthetic cases, runs in
+  the `worker` through the same egress rule as a refresh, and stores codes and numbers only. A probe
+  that was started, refused, or finished is audited.
 - In multi-user mode, credential use is a scoped permission.
 
 ### T-04 SSRF

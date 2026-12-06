@@ -25,6 +25,8 @@ export {
   PatchProviderRequestSchema,
   PROVIDER_KIND_VALUES,
   PROVIDER_NAME_MAX,
+  type ProbeRequest,
+  ProbeRequestSchema,
 } from './providers.ts';
 export {
   type ManifestCallbackQuery,

@@ -4,7 +4,8 @@
 // M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a);
 // the setup state and the bootstrap token (WP 1-15b); the GitHub App record and setup intents (WP 1-16a);
 // the owner claim and user sessions (WP 1-16b); re-authentication and the origin move (WP 1-16d).
-// M1.3: providers and their model catalogs (WP 1-19).
+// M1.3: providers and their model catalogs (WP 1-19); capability probes and the binding gate
+// (WP 1-19a).
 export {
   ARTEFACT_KINDS,
   ARTEFACT_MAX_BYTES,
@@ -109,6 +110,29 @@ export {
   readOriginMoveTimes,
   readPendingOriginMove,
 } from './origin-move.ts';
+export {
+  type CurrentVersions,
+  checkBindable,
+  type FinishProbe,
+  findModel,
+  finishProbe,
+  type GateReason,
+  type GateResult,
+  listProbes,
+  PROBE_STALE_AFTER_MS,
+  type ProbeModel,
+  ProbeModelNotFoundError,
+  ProbeNotFoundError,
+  type ProbeRow,
+  ProbeRunningError,
+  type ProbeStatus,
+  ProbeStoreError,
+  readProbe,
+  readProbeModel,
+  type StartProbe,
+  startProbe,
+  sweepAbandonedProbes,
+} from './probes.ts';
 export {
   type CatalogEntry,
   type CreateProvider,

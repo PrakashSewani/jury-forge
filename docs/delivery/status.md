@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a-1 written, 1-19a-2 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a-1 merged; WP 1-19a-2 written; WP 1-20 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/capability-probe` (WP 1-19a-1); it lands in `dev` through its pull request.
+**Branch:** `feat/probe-api` (WP 1-19a-2, with the Claude Code repository configuration); it lands in
+`dev` through its pull request.
 
-**Next action:** **WP 1-19a-2, the probe's store, routes, and binding gate**, after 1-19a-1 merges:
-store `ProbeReport` in `model_probes` (the table exists since migration 0003, and a `running` row
-lets a probe that takes minutes be polled); the routes of spec §7 (`POST …/models/:modelId/probe`
-shows the estimate first, `GET …/probes`); owner-only, rate-limited, and audited; run it in the
-background and mark a probe left `running` by a crash; the re-probe triggers (a new `PROBE_VERSION` or
-SDK version, changed `supported_endpoints`, 3 structured-output failures); and the **binding gate**: a
-model with no `passed` probe for its provider, model, endpoint, and current probe version cannot be
-bound. Then WP 1-20 (`complete()`), which uses the chosen mode.
+**Next action:** **WP 1-20, the gateway's `complete()`**, after 1-19a-2 merges: `ai` inside; the zod
+schema asked for in the mode the probe chose (`checkBindable` gives it); one repair attempt (prompt mode
+only); `finish=length` fails and is not repaired; a per-provider token bucket; the hard caps (4,000 output
+tokens a call, the input cap of Q-031); redacted request and response stored as artefacts. It builds on
+`probeModel`, `egressFetch`, and `attempt`/`judgeAttempt` of `gateway/src/probe/`. WP 1-21 (the stub
+provider) and 1-22 (secret redaction) are independent of it.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +40,28 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-19a-2 probe API and binding gate)
+
+- **Built:**
+  - **`store` (`probes.ts`):** `startProbe` (a `running` row and its audit row, one probe at a time,
+    serialised under the org lock, with a hook that enqueues the job in the same transaction),
+    `finishProbe`, `sweepAbandonedProbes`, the reads, and `checkBindable`, the gate.
+  - **`apps/server`:** the `provider.probe` job (`probe-job.ts`, run by the `worker`); `ProbeService` and the
+    two routes (`probe-service.ts`, `provider-routes.ts`); the shared `provider-access.ts` (the egress
+    rule, the adapter, opening a key, and the owner gate with its audited refusals), which the provider
+    service now uses too.
+- **Also (owner request 2026-12-06): the repository is tuned for Claude Code.** `CLAUDE.md` (imports
+  `AGENTS.md`; commands, layout, conventions, and the traps found so far); `.claude/agents/` and
+  `.claude/skills/` as thin wrappers over `.pi/agents/` and `.agents/skills/`, which stay the single
+  sources; a new `work-package` skill (the working order of a WP); `AGENTS.md`'s stale phase paragraph
+  corrected; `.claude/settings.local.json` ignored; and `scripts/agent-config.test.ts` fails when a wrapper
+  and its source disagree.
+  - **Not done:** a shared `.claude/settings.json` with permission rules. Writing the agent's own
+    permissions needs the owner to ask for exactly that.
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `provider-model-discovery.md` ("As built (WP 1-19a-2)"), `job-pipeline.md` (the job),
+  `deployment.md` (routes), `data-model.md` (`model_probes`), `security.md` T-03, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-19a-1 capability probe engine)
 
@@ -1108,6 +1129,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-19a-2 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (213 modules, 0 violations), licences, 840 unit
+  tests, and 205 integration tests (28 files).
+- `apps/server/src/probes.int.test.ts` (9 tests) runs the real `app` and a real `worker`, the AI SDK, and
+  the egress module against a fake provider: the estimate shown and nothing run without a confirmation; a
+  stranger and a missing CSRF token refused, the refusal audited; a model id with a slash and a colon; a
+  probe run by the worker that records every mode and opens the gate (and the key only ever a header); a
+  failed probe (every mode invalid) that closes it; a refused key (`auth_failed`, no mode run); a probe
+  refused while another runs; the start rate limit; and a route the model does not offer, one that cannot
+  be probed, a deprecated model, and a disabled provider.
+- `packages/store/src/probes.int.test.ts` (12 tests, PostgreSQL 17): one probe at a time (three
+  simultaneous starts, one wins), a failed enqueue takes the row with it, the abandoned sweep, and the
+  gate in every state. Deliberate break caught: dropping the probe-version comparison fails the gate test.
+- `scripts/agent-config.test.ts` (21 checks); changing one wrapper's tool list fails it.
+- **Not verified:** a real provider and a real owner session in a browser; the compose smoke test with
+  this branch (it runs in the CI `image` job).
 
 **WP 1-19a-1 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

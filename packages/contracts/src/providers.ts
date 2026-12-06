@@ -64,6 +64,21 @@ export const PatchProviderRequestSchema = z
   );
 export type PatchProviderRequest = z.infer<typeof PatchProviderRequestSchema>;
 
+const flag = z
+  .union([z.boolean(), z.enum(['true', 'false', 'on', 'off', '1', '0'])])
+  .transform((value) => value === true || value === 'true' || value === 'on' || value === '1');
+
+/**
+ * Asking for a probe: without `confirm` the answer is only the estimate, so the owner sees what a
+ * probe may cost before it runs (ADR-0029). `endpoint` is optional: the default is the model's
+ * first route among those that can be probed.
+ */
+export const ProbeRequestSchema = z.object({
+  confirm: flag.optional().default(false),
+  endpoint: z.preprocess(emptyToUndefined, z.enum(['chat', 'responses', 'messages']).optional()),
+});
+export type ProbeRequest = z.infer<typeof ProbeRequestSchema>;
+
 function hasControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);

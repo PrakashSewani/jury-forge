@@ -61,6 +61,7 @@ without another service.
 
 | Job | Trigger | Queue / key | Tier |
 | --- | ------- | ----------- | ---- |
+| `provider.probe` | The owner confirms a capability probe (`POST …/probe`, WP 1-19a-2) | `queue_name = provider-probe`, one attempt; ids only in the payload | MVP |
 | `webhook.ingest` | Each GitHub delivery | `job_key = delivery_id` (dedup) | MVP |
 | `session.turn` | Check Run action, `jury:pr-review` label, reply, push (recheck), policy | `queue_name = session:<id>`; `job_key = session:<id>:pending`, replace mode | MVP |
 | `publish.github` | A turn's `publish` step | `queue_name = install:<id>:writes` (the GitHub write queue, ADR-0024 §7) | MVP |

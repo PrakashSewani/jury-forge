@@ -7,12 +7,15 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { context } from './auth-routes.ts';
 import { SESSION_COOKIE } from './auth-service.ts';
 import { readCookie } from './http-common.ts';
+import type { ProbeService } from './probe-service.ts';
 import type { ProviderService } from './provider-service.ts';
 
 export type ProviderPort = Pick<
   ProviderService,
   'list' | 'detail' | 'models' | 'add' | 'verify' | 'refresh' | 'patch' | 'remove'
 >;
+
+export type ProbePort = Pick<ProbeService, 'probe' | 'history'>;
 
 /** A key and a name fit in a few hundred bytes. */
 const BODY_LIMIT = 8 * 1024;
@@ -84,4 +87,37 @@ function formOf(request: FastifyRequest): { body: unknown; origin: string | unde
   const merged =
     typeof header === 'string' && !('csrf' in record) ? { ...record, csrf: header } : request.body;
   return { body: merged, origin: request.headers.origin };
+}
+
+/**
+ * The probe routes (WP 1-19a-2). The model is named by the provider's own id, percent-encoded in the
+ * path (`deepseek%2Fdeepseek-v4`, `llama3.1%3A8b`): ids contain slashes and colons.
+ */
+export function addProbeRoutes(app: FastifyInstance, probes: ProbePort): void {
+  const token = (request: FastifyRequest) => readCookie(request, SESSION_COOKIE);
+  const params = (request: FastifyRequest) => request.params as { id: string; modelId: string };
+  app.post(
+    '/api/v1/providers/:id/models/:modelId/probe',
+    { bodyLimit: BODY_LIMIT },
+    async (request, reply) => {
+      const { id, modelId } = params(request);
+      const answer = await probes.probe(
+        token(request),
+        id,
+        modelId,
+        formOf(request),
+        context(request),
+      );
+      return reply
+        .code(answer.started ? 202 : 200)
+        .header('cache-control', 'no-store')
+        .send(answer);
+    },
+  );
+  app.get('/api/v1/providers/:id/models/:modelId/probes', async (request, reply) => {
+    const { id, modelId } = params(request);
+    return reply
+      .header('cache-control', 'no-store')
+      .send(await probes.history(token(request), id, modelId));
+  });
 }
