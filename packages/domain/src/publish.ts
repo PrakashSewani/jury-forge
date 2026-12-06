@@ -9,6 +9,7 @@
 
 import { hasForbiddenContent } from './ground.ts';
 import type { CleanWording, ManifestEntry } from './plan.ts';
+import { findingMarker } from './thread-sync.ts';
 
 /** A fixed abuse guard (ADR-0033): no setting raises it. */
 export const SAFETY_CEILING_INLINE_COMMENTS = 50;
@@ -143,7 +144,7 @@ export function commentBody(finding: PublishFinding, reviewerName: string): stri
   }
   parts.push(
     `<sub>${sanitise(finding.category, 40)} · confidence ${Math.round(finding.confidence * 100)}% · ${sanitise(reviewerName, 60)}</sub>`,
-    `<!-- jury-forge-finding:${finding.fingerprint} -->`,
+    findingMarker(finding.fingerprint),
   );
   const body = parts.join('\n\n');
   return body.length <= COMMENT_BODY_MAX_CHARS

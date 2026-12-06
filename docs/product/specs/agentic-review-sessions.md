@@ -347,6 +347,15 @@ commands; a human resolves natively in GitHub or via the Jury Forge UI.
 3. A human resolves the thread with GitHub’s **Resolve conversation** or the UI **Resolve** action.
 4. A normal “thanks/fixed” reply does not resolve; the agent may ask for the explicit action.
 
+*As built (WP 1-37, 2026-12-07, `suggest` mode only):* **a reply that concedes proposes the resolution**: its text ends with the fixed sentence "If you agree, please resolve this conversation." (a replaced
+reply, one with a link or HTML, never does). The agent never calls anything to resolve a thread: it has no such tool. **A person's native "Resolve conversation" is read back.** `syncSessionThreads` lists the pull
+request's review threads and takes a thread to be one of our findings only when the **first comment was written by the App** and **ends with the hidden marker** `<!-- jury-forge-finding:<fingerprint> -->`
+(a marker in a stranger's comment, or quoted in a reply, is not trusted). A resolved thread closes a finding that was standing (`open`, `fix_candidate`, `addressed`, `reopened`) as `resolved`; an unresolved
+thread reopens a finding a person had resolved (`reopened`). A finding that was `dismissed`, `verified_fixed`, or `outdated` is a decision the thread does not undo. Each change is audited
+(`finding.resolved_on_host`, `finding.reopened_on_host`, actor `system`, before and after) in the transaction of the change; a sync that finds nothing new changes and audits nothing. It runs **at the start
+of every turn** (best effort: a host that cannot be read does not stop the turn) and **every ten minutes** for each session that holds a finding it can still change (`cron:thread-sync`, at most 50 sessions a tick).
+A reply from a person in a resolved thread still starts a turn (the safety core does not read thread state); the sync that opens that turn leaves the finding resolved until the thread is unresolved on the host.
+
 ### `auto` (opt-in)
 
 The agent may call `resolve_thread` only when all guard checks pass (ADR-0024 §6 is binding: the

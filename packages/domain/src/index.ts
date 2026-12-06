@@ -239,6 +239,16 @@ export {
   type TokenLockout,
   tokenLockout,
 } from './setup.ts';
+export {
+  FINDING_STATUSES,
+  type FindingStatus,
+  findingMarker,
+  parseFindingMarker,
+  proposesResolution,
+  RESOLUTION_PROPOSAL,
+  type SyncAction,
+  threadSyncAction,
+} from './thread-sync.ts';
 export { createTokenBucket, type TokenBucket, takeToken } from './token-bucket.ts';
 export {
   eventTime,

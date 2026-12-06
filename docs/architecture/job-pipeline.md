@@ -210,6 +210,9 @@ was left running. The worker registers the job with the real model gateway. `aft
 turn is created by `upsertReplyTurn` (the queued one for the thread if there is one) when the trigger allows it, and its job is queued with `runAt` 30 seconds out (the window opens at the first reply and a
 later reply joins the queued turn instead of adding a job). `reply-publish` is idempotent through the turn's marker; its result is the thread row's agent message and the answered versions.
 
+*As built (WP 1-37):* **`cron:thread-sync`** (every ten minutes, in every worker, once across them) reads the review threads of each session that holds a finding thread sync can still change and brings
+the findings into line with `isResolved` (agentic-review-sessions §5). The same sync runs at the start of every `turn.run`. It only reads from the host and only changes `session_findings.status`, with an audit row.
+
 ## Idempotency rules
 
 1. **Webhook:** `webhook_deliveries.delivery_id` is unique, and `webhook.ingest` is keyed by it. A

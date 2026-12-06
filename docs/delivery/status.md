@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-35 merged (M1.5, the first review, is complete); WP 1-36 written; 1-37 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-36 merged (M1.5, the first review, is complete); WP 1-37 written; 1-38 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,13 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/reply-turn` (WP 1-36); it lands in `dev` through its pull request.
+**Branch:** `feat/resolution-sync` (WP 1-37); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 39 of 51 work packages are done after this PR; 12 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 40 of 51 work packages are done after this PR; 11 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-37, `suggest` resolution and thread sync**: the reply's stance feeds a *proposed* resolution (the agent suggests a thread is resolved; a human resolves, ADR-0024 section 6),
-the GraphQL `isResolved` of each thread is synced into the finding's status on each turn and in the reconciler (`listReviewThreads` exists; the hidden finding marker in each comment maps a thread to a
-finding), and a reply reopens. A native GitHub resolve must update the finding. Then 1-38 (feedback: valid, wrong, fixed, duplicate, audited) and 1-39 (push handling: `synchronize` moves the
-generation, cancels stale jobs, marks findings for recheck).
+**Next action:** **WP 1-38, feedback on a finding**: valid, wrong, fixed, or duplicate, recorded with the person and the reason, audited, and read by grounding's suppression (a `wrong` finding is
+not raised again at the same anchor). Then 1-39 (push handling: `synchronize` moves the generation, cancels stale jobs, marks findings for recheck) and the UI work packages 1-40 to 1-43.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +38,14 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-37 `suggest` resolution and thread sync)
+
+- **Built:** `syncSessionThreads` (lists a pull request's threads, trusts a marker only on the App's own first comment, brings findings into line with `isResolved`) and `syncFindingThreads` in the store (one
+  transaction and one audit row per change); `threadSyncAction` (the rule), `parseFindingMarker` (the marker only when it is last); a concession now ends with a fixed request that a person resolve; `cron:thread-sync`
+  every ten minutes and a sync at the start of every turn.
+- **Not yet:** feedback (1-38); push handling (1-39); `auto` resolution (not in the MVP); a real "Resolve conversation" on GitHub (needs an App and a repository).
+- **Open question:** Q-072.
 
 ### Landed this session (2026-12-07, WP 1-36 reply turn: the second response)
 
@@ -1335,6 +1341,18 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-37 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (350 modules, 0 violations), licences, 1453 unit
+  tests, and 361 integration tests (46 files).
+- Unit: the sync rule over every status and both thread states (a resolve closes only a standing finding; an unresolve reopens only a resolved one; a dismissal, a verified fix, or an outdated finding is never undone; total
+  over every status); the marker (read only when last, not when short or non-hex); a reply proposes a resolution only when it concedes and never in a replaced one.
+- Integration (PostgreSQL 17, the real queue and runner and adapter, the fake GitHub): **EXIT: a native resolve updates the finding, and an unresolve reopens it** (audited with before and after; syncing again changes and
+  audits nothing); a dismissed finding stays dismissed through a resolve and an unresolve; **a marker is trusted only on the App's first comment** (a stranger's thread holding a forged marker, resolved on the host, changes
+  nothing); nothing syncs before the App exists; the cron finds, reads, and syncs a session and counts a host failure without throwing; a turn reads a resolve that happened since the last one before it starts.
+- **Two deliberate breaks each failed the right tests:** any author's marker trusted (the forged-thread test failed); a resolve closing a dismissed finding (two unit tests and the dismissal test failed). Restored.
+- **Not verified:** a real "Resolve conversation" on GitHub and the GraphQL `reviewThreads` shape against GitHub itself (Q-058).
 
 **WP 1-36 locally (2026-12-07):**
 
