@@ -23,6 +23,7 @@ export interface StartReviewDeps extends AdmitDeps {
   botLogin?: () => Promise<string | null>;
   commentOnForks?: boolean;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  writeIntervalMs?: number;
 }
 
 export async function startReview(
@@ -74,6 +75,8 @@ export interface ReporterFactoryDeps {
   commentOnForks?: boolean;
   now?: () => Date;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** The installation's write interval; tests shorten it (the default is one second, ADR-0024 §7). */
+  writeIntervalMs?: number;
 }
 
 /**
@@ -93,9 +96,12 @@ export async function reporterFor(
     botLogin = app === null ? null : `${app.slug}[bot]`;
   }
   if (inner === null || botLogin === null) return null;
+  const gate = writeGateFor(deps.store, orgId, installationUuid, {
+    ...(deps.writeIntervalMs === undefined ? {} : { intervalMs: deps.writeIntervalMs }),
+  });
   return createCheckRunReporter({
     store: deps.store,
-    forge: createPacedForge(inner, writeGateFor(deps.store, orgId, installationUuid), {
+    forge: createPacedForge(inner, gate, {
       ...(deps.sleep === undefined ? {} : { sleep: deps.sleep }),
     }),
     botLogin,

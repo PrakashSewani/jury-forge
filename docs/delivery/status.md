@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-32 merged; WP 1-33 written; 1-34 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-33 merged; WP 1-34 written, which completes M1.5; 1-35 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,17 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/ground-fingerprint` (WP 1-33); it lands in `dev` through its pull request.
+**Branch:** `feat/publish` (WP 1-34); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 36 of 51 work packages are done after this PR; 15 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 37 of 51 work packages are done after this PR; 14 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-34, publish** (the last step of M1.5, and the milestone's exit): one review with inline comments within GitHub's limits,
-compact provenance, the coverage line (`coverage_line` and `clean_wording` from the plan: a partial review says so first and is never a clean one), and the
-Check Run's completion, **idempotent on a retry** (`publishReviewOnce`, the review's own id). It also does what the earlier steps wait for: it writes the
-`session_findings` rows and the `coverage_manifests` row, registers the turn's job with the steps `fetch`, `plan`, `prompt`, `juror`, `ground`, `publish`, enqueues
-it (a routed turn is queued today and has no job), and drives the Check Run's phases between steps. Its exit is a real review on a test repository, which needs the
-owner's GitHub App and a provider key.
+**Next action:** **WP 1-35, message versions** (M1.6, conversation): store comment versions so a turn answers the exact version it read; an edit after the read
+creates a new version. Then 1-36 (the reply turn), 1-37 (`suggest` resolution and thread sync, reading the hidden marker in each comment), 1-38 (feedback), 1-39
+(push handling). **M1.5 is complete in code:** a review request now runs end to end (admission, the queue, fetch, plan, prompt, juror, ground, publish) against the
+fake GitHub. **The owner's first real review is the next thing only you can do:** it needs the GitHub App installed on a test repository and a provider key
+(Q-058).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -42,6 +41,18 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-34 publish, and the first review end to end)
+
+- **Built:** `planReviewPost`, `commentBody`, `sanitise` (`domain`, pure: the review's text, volume under the ceiling, and sanitising of model text); the `publish`
+  step (`packages/pipeline`: one comment review once, found again by the turn's id; nothing posted if the pull request moved; a review without inline comments if the host
+  refuses them; then the findings and manifest recorded); `recordPublishedReview` (`store`: `session_findings`, `finding_fingerprints`, `coverage_manifests`, one audit row,
+  idempotent); the **`turn.run` job** (`apps/server`: the six steps, the Check Run's phases, the outcome; enqueued in the transaction that creates the turn); the worker
+  registers it with the real model gateway.
+- **Found and fixed on the way:** a worker lost between finishing the turn and completing the Check Run left the check mid-flight forever (the retry did nothing: the turn's own record now decides how the check ends); the reporter was paced twice (a double write gate); a forged comment marker inside evidence stayed verbatim; a retried publish audited twice;
+  Biome's unsafe fix had turned escaped bidirectional characters into invisible literals in source (replaced with named constants).
+- **Not yet:** a real review (a GitHub App, a test repository, a provider key); replies, resolution, feedback, and push handling (M1.6).
+- **Open question:** Q-069.
 
 ### Landed this session (2026-12-07, WP 1-33 ground and fingerprint)
 
@@ -1305,6 +1316,29 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-34 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (325 modules, 0 violations), licences, 1396 unit
+  tests, and 336 integration tests (42 files).
+- Unit: sanitising (a mention, a comment marker, a tag, control and bidirectional characters, length; a property test that nothing returned can mention, forge a marker,
+  open a tag, or run on); one comment (severity, evidence as code in a longer fence, suggestion offered or shown, provenance, the marker last, a forged marker in any field is
+  not a marker, never over the limit); the first line (no issues only for a whole review that found none; partial coverage first; **a property test that no input opens with
+  "No issues found" while coverage is partial**); volume (a ceiling of 50, a repository's lower cap and never a higher one, ranked overflow, comments in file order, and a
+  property test that no finding is lost); the rest of the body (a summary with a link left out, held-back findings, rule-change and config notes, provenance, never over
+  the limit); the step (one review for the head commit with the turn's id, recorded with comment ids, safe to run twice, nothing posted for a moved or closed pull request,
+  posted without inline comments when refused, every host failure mapped, a failure to record fails the step so a retry records).
+- Integration (PostgreSQL 17, the real queue and runner and adapter, the fake GitHub; the model scripted): **a review request runs end to end:** one `COMMENT` review for the
+  head commit with the two grounded findings inline and the invented one gone; the Check Run goes through its phases to `review posted` (neutral, `1 blocking, 1 advisory · 2 findings`);
+  the progress comment becomes the posted message; findings, fingerprints, and the coverage manifest are recorded with the host's comment ids. **A worker lost right after posting
+  posts no second review on the retry** (one review, the model asked once, one set of rows, one audit row). A clean review of a whole change says "No issues found."; a change of
+  only generated files, or one over the model's budget, gets no model call, no review, and an honest failed-neutral Check Run; GitHub refusing the inline comments gives a review
+  without them that says so; a push while the model thinks posts nothing; a rate-limited provider is retried without telling the check it failed; a refused key ends the turn with
+  the remedy and no provider text; **a job run again for a turn that already finished (a worker lost before the Check Run was completed) completes the check.** The tests wait for the
+  Check Run and the progress comment, which the job completes after it finishes the turn (an early version of them raced it and failed under load).
+- **Four deliberate breaks each failed the right tests:** no look-up before posting (a second review), no head-moved guard, mentions not defanged, and (earlier) the cuts in the
+  prompt and ground steps. (One attempt did not apply because the formatter had rewrapped the line; it was repeated.)
+- **Not verified:** a real review on a test repository (needs a GitHub App, a repository, and a provider key); real GitHub accepting these review and comment payloads (Q-058).
 
 **WP 1-33 locally (2026-12-07):**
 

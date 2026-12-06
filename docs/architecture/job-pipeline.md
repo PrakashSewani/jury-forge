@@ -197,6 +197,15 @@ Replay of a stored turn from its recorded inputs is v1.1.
 The WP 1-11 fault-injection test kills a worker inside a step. Another worker resumes the turn: the
 finished steps are not run again, and no effect is duplicated.
 
+*As built (WP 1-34, 2026-12-07):* **`turn.run`** runs a review turn's six steps (`fetch`, `plan`, `prompt`, `juror`, `ground`, `publish`) under the turn runner.
+It is enqueued **in the transaction that creates the turn** (`admitReview` takes an `enqueue` that calls `enqueueTx`), keyed by `session:<id>` so one session's
+turns run one at a time, with three attempts. A routed turn therefore never exists without its job. The job keeps the Check Run true: `Jury Forge: reviewing`
+(started) before `fetch`, the reviewers and file count before `prompt`, the juror's running before `juror`, publishing before `publish`, then `review posted` with
+the counts on completion; a terminal failure or a budget stop completes the check with the failure's words and remedy. A retry pending (a transient failure with
+attempts left) tells the check nothing. **The turn's own record decides how the check ends**, so a job run again after a worker was lost between
+finishing the turn and telling the Check Run (the runner answers `already_finished`) still completes the check, with the counts from the recorded publish step. Reporting is best effort: a check that cannot be updated never fails a review, and the stuck-turn sweep completes one that
+was left running. The worker registers the job with the real model gateway. `afterStep` is a fault-injection hook (WP 1-45), never set in production.
+
 ## Idempotency rules
 
 1. **Webhook:** `webhook_deliveries.delivery_id` is unique, and `webhook.ingest` is keyed by it. A

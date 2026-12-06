@@ -160,6 +160,19 @@ export {
   type WireKind,
 } from './providers.ts';
 export {
+  COMMENT_BODY_MAX_CHARS,
+  commentBody,
+  type PublishFinding,
+  type PublishInput,
+  planReviewPost,
+  REVIEW_BODY_MAX_CHARS,
+  type ReviewComment,
+  type ReviewPlan,
+  SAFETY_CEILING_INLINE_COMMENTS,
+  SEVERITY_WEIGHT,
+  sanitise,
+} from './publish.ts';
+export {
   decideFailure,
   type FailureDecision,
   type FailureInput,

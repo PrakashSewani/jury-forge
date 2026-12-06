@@ -62,6 +62,12 @@ export {
   type ProbeRequest,
   ProbeRequestSchema,
 } from './providers.ts';
+export type {
+  PublishRecorder,
+  RecordedCoverage,
+  RecordedFinding,
+  RecordInput,
+} from './publish-recorder.ts';
 export {
   DEFAULT_REPO_CONFIG,
   KNOWN_CONFIG_KEYS,

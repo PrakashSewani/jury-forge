@@ -29,6 +29,14 @@ import type { Admitted } from './trigger-gate.ts';
 
 export interface AdmitDeps {
   store: Store;
+  /**
+   * Puts the turn's job on the queue in the transaction that creates the turn, so a routed turn never exists
+   * without its job (an outbox).
+   */
+  enqueue?: (
+    tx: Store,
+    turn: { orgId: string; turnId: string; sessionId: string },
+  ) => Promise<void>;
   current?: CurrentVersions;
   now?: () => Date;
 }
@@ -169,6 +177,7 @@ export async function admitReview(
       turnId: turn.id,
       after: { entries: json(route.entries), requested_by: intent.sender.login },
     });
+    await deps.enqueue?.(tx, { orgId, turnId: turn.id, sessionId: session.id });
     return { outcome: 'turn', turnId: turn.id, entries: route.entries, ...place };
   });
 }

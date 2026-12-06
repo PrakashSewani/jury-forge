@@ -47,6 +47,12 @@ export {
   type PromptStepDeps,
 } from './prompt/prompt-step.ts';
 export {
+  createPublishStep,
+  PUBLISH_STEP,
+  type PublishStepDeps,
+  type PublishTarget,
+} from './publish/publish-step.ts';
+export {
   type RunTurnOptions,
   runTurn,
   type StepContext,

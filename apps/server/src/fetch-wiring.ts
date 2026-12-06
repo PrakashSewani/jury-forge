@@ -1,14 +1,21 @@
 // The server's side of the `fetch` step (WP 1-29): where a turn's diff is kept, and where a turn's pull
 // request is. The step itself is in `pipeline`, which depends on neither the store nor the host.
 
-import type { DiffStore } from '@jury-forge/contracts';
+import type { DiffStore, PublishRecorder } from '@jury-forge/contracts';
 import { inputTokenCap } from '@jury-forge/domain';
-import type { FetchTarget, GroundStepDeps, PlanBudget, PromptReviewer } from '@jury-forge/pipeline';
+import type {
+  FetchTarget,
+  GroundStepDeps,
+  PlanBudget,
+  PromptReviewer,
+  PublishTarget,
+} from '@jury-forge/pipeline';
 import {
   ARTEFACT_MAX_BYTES,
   getArtefact,
   putArtefact,
   readReportTarget,
+  recordPublishedReview,
   type Store,
   suppressedFingerprints,
 } from '@jury-forge/store';
@@ -175,5 +182,49 @@ export function groundLookupsFor(store: Store): Pick<GroundStepDeps, 'loadScope'
     },
     suppressed: (turn, fingerprints) =>
       suppressedFingerprints(store, turn.orgId, turn.sessionId, fingerprints),
+  };
+}
+
+/** The publish step's recorder, over the store. */
+export function publishRecorderFor(store: Store): PublishRecorder {
+  return {
+    async record(orgId, input) {
+      await recordPublishedReview(store, orgId, input);
+    },
+  };
+}
+
+/** The pull request a turn publishes to, and the reviewer's name, for the review's provenance line. */
+export function publishTargetLoaderFor(
+  store: Store,
+  sessionUrl: (sessionId: string) => Promise<string | null>,
+): (turn: { orgId: string; turnId: string; sessionId: string }) => Promise<PublishTarget | null> {
+  const target = targetLoaderFor(store);
+  return async (turn) => {
+    const base = await target(turn);
+    if (base === null) return null;
+    const row = await store
+      .forOrg(turn.orgId)
+      .selectFrom('session_turns')
+      .select('config_snapshot')
+      .where('id', '=', turn.turnId)
+      .executeTakeFirst();
+    const first = (row?.config_snapshot as { reviewers?: { slug: string }[] } | null)
+      ?.reviewers?.[0];
+    const reviewer =
+      first === undefined
+        ? null
+        : await store
+            .forOrg(turn.orgId)
+            .selectFrom('reviewers')
+            .select('name')
+            .where('slug', '=', first.slug)
+            .executeTakeFirst();
+    return {
+      repo: base.repo,
+      prNumber: base.prNumber,
+      reviewerName: reviewer?.name ?? 'Jury Forge',
+      sessionUrl: await sessionUrl(turn.sessionId),
+    };
   };
 }
