@@ -48,7 +48,7 @@ variant's test. Everything is built and tested against a fake GitHub.
     proxy path that judges the addresses first.
   - The GitHub client and `dns-check.ts` use it; the `gateway` package is now built into the image.
 - **Changed:** `NO_PROXY` is no longer read; `HTTPS_PROXY` is the one proxy variable.
-- **Verified:** see "Verified this session (2026-12-06)" below; not yet CI.
+- **Verified:** see "Verified this session (2026-12-06)" below; CI on PR #28 is green.
 - **Docs:** technical-approach §3.11 and `security.md` §8 (as built), and the plan.
 
 ### Landed this session (2026-12-06, WP 1-17b in-image doctor)
@@ -1035,8 +1035,10 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   loops, method and body rules), the proxy path, and the guarded lookup for rebinding.
 - `docker build` of the image succeeds with the new package, and `@jury-forge/gateway` imports inside
   the distroless runtime.
-- **Not verified:** the image size gate and the smoke test with this change (they run in CI); the
-  proxy path against a real proxy; TLS to a `local` server with a private CA.
+- **CI on PR #28** (run [47625198236](https://github.com/PrakashSewani/jury-forge/actions/runs/47625198236),
+  head `6aabdc1`): all five jobs passed, so the image builds with the new package, passes its size gate,
+  and the smoke test (GitHub calls now go through the egress module) is green on amd64 and arm64.
+- **Not verified:** the proxy path against a real proxy; TLS to a `local` server with a private CA.
 
 **WP 1-17b locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

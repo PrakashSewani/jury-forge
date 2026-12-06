@@ -646,7 +646,7 @@ and 1-17a is written.**
   the allowlist and URL tricks, hosted and local address rules, ADR-0030's list, live loopback servers
   for size and time caps and refused connections, `MockAgent` for redirects, and the lookup for
   rebinding).
-  **Not yet:** the image build with the new package in CI.
+  CI on PR #28 passed all five jobs: the image builds with the new package and passes its size gate.
 - **Changed:** `NO_PROXY` is no longer read (technical-approach §3.11 names `HTTPS_PROXY` only).
 - **Carried forward:**
   - **WP 1-19:** provider onboarding uses `pinLocalOrigin` and the key-to-origin binding, and saves a
