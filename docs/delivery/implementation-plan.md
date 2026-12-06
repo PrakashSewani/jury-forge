@@ -629,6 +629,12 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-39 is written** (WP 1-38 merged in PR #51).
+- **Built:** push handling, basic: the session moves to a new generation on a new head (idempotent, audited), the turns of older generations are stopped, the old head's Check Run is completed as cancelled.
+- **The exit:** a stale turn never publishes, shown end to end with a model call held open across a push. **Deviation recorded (Q-074):** findings are not marked `needs_recheck`; ADR-0024 §5 replaced that with
+  re-anchoring (WP 2-08), so the MVP changes no finding on a push.
+- **Carried forward:** WP 1-40 to 1-43 (the UI), 1-44 (the eval harness), 1-45 (fault injection), and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-38 is written** (WP 1-37 merged in PR #50).
 - **Built:** the feedback API (`POST` and `GET /api/v1/findings/:id/feedback`), the store's one-verdict-a-person rule, audit with before and after.
 - **The exit:** a verdict is recorded and visible (listed) and audited; `wrong` suppresses the finding on that pull request and a later verdict lifts it. The timeline view itself is in the UI work packages.

@@ -206,6 +206,7 @@ export {
   rotateProviderKey,
   setProviderStatus,
 } from './providers.ts';
+export { advanceGeneration, type PushOutcome, type SupersededTurn } from './pushes.ts';
 export {
   FencedError,
   GraphileJobQueue,

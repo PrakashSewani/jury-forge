@@ -12,7 +12,7 @@ export const REVIEW_ACTION_LABEL = 'PR review';
 export const REVIEW_ACTION_DESCRIPTION = 'Review this pull request';
 export const REVIEW_ACTION_IDENTIFIER = 'review';
 
-export type CancelReason = 'label_removed' | 'pr_merged' | 'user';
+export type CancelReason = 'label_removed' | 'pr_merged' | 'pr_pushed' | 'user';
 
 export type CheckPhase =
   /** The trigger was accepted: the Check Run exists and a turn is queued. */
@@ -192,6 +192,8 @@ const FALLBACK_TEXT: Record<Fallback, string> = {
 const CANCEL_TEXT: Record<CancelReason, (actor?: string) => string> = {
   label_removed: () => 'Cancelled: the review label was removed.',
   pr_merged: () => 'Cancelled: the pull request was merged or closed.',
+  pr_pushed: () =>
+    'Stopped: a newer commit was pushed, so this review no longer matches the pull request.',
   user: (actor) => `Cancelled${actor === undefined ? '' : ` by ${actor}`}.`,
 };
 

@@ -240,6 +240,7 @@ export interface PrSessions {
   archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   generation: Generated<number>;
+  head_sha: string | null;
   id: Generated<string>;
   installation_id: string;
   last_turn_at: Timestamp | null;

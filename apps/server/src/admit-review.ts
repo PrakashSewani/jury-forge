@@ -146,6 +146,14 @@ export async function admitReview(
       .update('pr_sessions', { needs_human_reason: null })
       .where('id', '=', session.id)
       .execute();
+    // The session remembers the head its generation is for, once: a later push that names it is a redelivery.
+    if (intent.headSha !== null) {
+      await txScope
+        .update('pr_sessions', { head_sha: intent.headSha })
+        .where('id', '=', session.id)
+        .where('head_sha', 'is', null)
+        .execute();
+    }
     const turn = await txScope
       .insertInto('session_turns', {
         session_id: session.id,

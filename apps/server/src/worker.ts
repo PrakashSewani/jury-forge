@@ -31,6 +31,7 @@ import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.
 import { createModelGateway } from './model-gateway.ts';
 import { observeReply } from './observe-reply.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
+import { handlePush } from './push-handling.ts';
 import { RECONCILER_CRON, RECONCILER_TASK, reconcileLabels } from './reconciler.ts';
 import { handleReply } from './reply-trigger.ts';
 import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts';
@@ -163,6 +164,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
             if (outcome.action === 'queued')
               logger.info(`A reply was queued: turn ${outcome.turnId}.`);
           }
+        }
+        // A push moves the session to a new generation; a turn for the old head is stopped (WP 1-39).
+        if (intent.kind === 'pr_pushed') {
+          await handlePush({ store, forgeFor, log }, await instanceOrgId(store), intent);
         }
         await listener(intent, delivery);
       },
