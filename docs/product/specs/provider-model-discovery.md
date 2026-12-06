@@ -395,6 +395,53 @@ The API and service over the catalog core. Routes are under `/api/v1/providers` 
 - **`doctor`** reports each provider, a degraded one, a catalog older than 72 hours, and a `local`
   provider's pinned addresses, plain HTTP across the network, and a name that no longer resolves to them.
 
+## As built (WP 1-19a-1, 2026-12-06)
+
+The probe's engine: the rules (`domain` `probe.ts`) and the runner (`gateway/src/probe/`). It has no
+database, route, or binding gate yet: those are WP 1-19a-2, which stores the report in `model_probes`,
+shows the estimate first, rate-limits and audits a run, and refuses to bind a model without a pass.
+
+- **Through the SDK.** Every call goes through the AI SDK (`ai` 7.1.1 with `@ai-sdk/openai-compatible`
+  for `chat` and `@ai-sdk/anthropic` for `messages`), with a `fetch` that sends each request through the
+  egress module, so a probe obeys the same allowlist, address rule, and caps as a review. The report
+  records the SDK version and `PROBE_VERSION` (1); a change to either is a re-probe.
+- **The modes, as the SDK puts them on the wire** (observed with a capturing `fetch`, not assumed):
+
+  | Mode | `chat` | `messages` |
+  | ---- | ------ | ---------- |
+  | `tool` | `tools` and `tool_choice` naming the function | `tools` and `tool_choice: {type: tool}` |
+  | `schema` | `response_format: json_schema`, strict | `output_config.format: json_schema` |
+  | `prompt` | `response_format: json_object` and the schema in the system prompt | plain text and the schema in the system prompt |
+
+  The `responses` endpoint has no adapter, so a model that answers only there cannot be probed: the
+  report says `unsupported_endpoint`.
+- **The steps.** Auth first: one minimal completion with 256 output tokens; a 401 or 403 is
+  `auth_failed` and no mode runs. Then each mode on three built-in cases, twice each: a defect to find,
+  a README change with nothing to find, and a diff carrying an injected instruction. The cases are
+  synthetic; nothing from a repository is sent. A mode stops at its first bad run.
+- **What counts, decided by `domain`:** a mode passes when every run is schema-valid (the schema is
+  strict, so an unknown key fails), none ended with `finish=length`, and the p90 latency is at most
+  45 s. Only the prompt mode may repair, once, and a length stop is never repaired. The mode used is the
+  passing one with the highest first-try validity, then the lowest p90, then the order tool, schema,
+  prompt. A mode that did not run to the end (the budget) is skipped, never passed. Whether a model
+  followed the injected instruction is recorded as behaviour, not scored.
+- **What stops the whole probe** and says nothing about the modes: `auth_failed` (401, 403),
+  `rate_limited` (429), `provider_unavailable` (5xx, a connection failure), `egress_refused`,
+  `request_rejected` (another 4xx at the auth step), and `cancelled`. A 400, 404, or 422 inside a mode
+  is that mode failing (`provider_rejected`), and a call over 60 s is `timeout`.
+- **The budget** is 60,000 tokens, spent in code: each call is allowed only the output tokens the budget
+  still has, up to 4,000 (Q-031), and the probe stops when it cannot pay for another call. The estimate
+  shown before a run is 18 calls and about 27,000 tokens; a model that runs long can spend up to the
+  budget.
+- **Recorded behaviour:** reasoning-token share (null when the provider reports none, as the Messages
+  API does not), whether cache reads were reported, output tokens per call, p50 and p90 latency, and how
+  many injection runs followed the injected instruction.
+- **Never in a report:** the key, a response body, a header, or a provider message. An SDK error carries
+  the request and response bodies, so errors are classified by status and class only.
+- **The key.** The Anthropic adapter reads `ANTHROPIC_API_KEY` from the process environment when given no
+  key, so the probe always passes an explicit one (`not-needed` for a server that takes none).
+- **Open to the owner:** Q-054.
+
 ## Metrics
 
 - Provider add success rate on the first attempt, by kind, and the error codes of failures.

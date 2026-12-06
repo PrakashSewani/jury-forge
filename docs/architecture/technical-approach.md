@@ -193,6 +193,15 @@ persisted result. Model access goes through our **provider gateway**, built on t
   the SDK's claimed support. A call that ends with `finish=length` fails and is not repaired. Unknown
   fields are rejected. In `ai` 7, use `generateText` with `output: Output.object(...)`;
   `generateObject` is deprecated.
+- *WP 1-19a (2026-12-06):* the probe is built (`gateway/src/probe/`, `domain` `probe.ts`). The SDK is
+  `ai` 7.1.1 with `@ai-sdk/openai-compatible` and `@ai-sdk/anthropic`, and every call goes through the
+  egress module by way of a `fetch` handed to the adapter. The three modes are what the SDK puts on the
+  wire (observed, not assumed): on `chat`, a forced tool (`tools` and `tool_choice`), a native schema
+  (`response_format: json_schema`, strict), and the prompt mode (`response_format: json_object` and the
+  schema in the system prompt); on `messages`, a forced tool (`tool_choice: {type: tool}`), a native
+  schema (`output_config.format`, selected with `structuredOutputMode: outputFormat`), and plain text
+  with the schema in the prompt. The `responses` endpoint has no adapter, so a model that answers only
+  there cannot be probed or bound. Details: `provider-model-discovery.md`, "As built (WP 1-19a-1)".
 - **Tool use in v1:** none for T0+ PR review (the context is pre-planned). Tool calling exists in
   the gateway for v1.1 branch review.
 - **Risk:** the `ai` SDK changes fast (major 7). Mitigation: the gateway exposes our own
@@ -626,6 +635,14 @@ as one "v1 stack" decision.
 | kysely | 0.29.9 | MIT | The latest release (2026-11-12), as planned above. No runtime dependencies. |
 | kysely-codegen | 0.20.0 | MIT | Dev only (WP 1-09). Reaches `argparse` (Python-2.0) through `cosmiconfig` 9 → `js-yaml` 4; covered by the Q-051 exception. Its database drivers are optional peers; only `pg` is installed. |
 | graphile-worker | 0.18.0 | MIT | The latest release, as planned above (WP 1-10). Its tree has `argparse` (Python-2.0), covered by the Q-051 exception; nothing else needed a new licence. |
+
+**WP 1-19a, verified live 2026-12-06 and pinned in `packages/gateway/package.json`:**
+
+| Package | Version | Licence | Note |
+| ------- | ------- | ------- | ---- |
+| ai | 7.1.1 | Apache-2.0 | Supersedes the 7.0.173 of §3.4 and the spike: the latest release on 2026-12-06. The probe records this version on every run and re-probes when it changes (ADR-0029). It has no `VERSION` export, so `AI_SDK_VERSION` is a constant that a test keeps equal to the pin. |
+| @ai-sdk/openai-compatible | 3.0.100 | Apache-2.0 | The `chat` endpoint (Chat Completions). |
+| @ai-sdk/anthropic | 4.0.115 | Apache-2.0 | The `messages` endpoint. It sends `anthropic-version: 2023-06-01` itself and reads `ANTHROPIC_API_KEY` from the environment when given no key, so the gateway always passes an explicit one. |
 
 **WP 1-12, verified live 2026-11-28:**
 
