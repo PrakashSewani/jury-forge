@@ -1189,7 +1189,8 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 
 **WP 1-23 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 
-- `pnpm check` exited 0 (the counts are in the line below this list).
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (241 modules, 0 violations), licences, 1038 unit
+  tests, and 237 integration tests (31 files).
 - `webhook-intents.test.ts` (45 tests): the fixture replay of every event: review label, Check Run action,
   opened, reopened, ready, push, close and merge, check suite, comments, review comments, reviews,
   installations, repository changes, a ping, and an unknown event; a comment never starts a review; and a
