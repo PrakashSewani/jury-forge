@@ -35,6 +35,8 @@ async function freshStore(): Promise<{ store: Store; url: string }> {
   };
 }
 
+// Rows of one transaction share `at`, and the UUIDv7 id only orders by the millisecond, so the tie
+// is broken by the action name (found as a flake in WP 1-16d: `id` alone ordered them at random).
 async function auditActions(
   url: string,
 ): Promise<{ action: string; before: unknown; after: unknown }[]> {
@@ -42,7 +44,7 @@ async function auditActions(
   await client.connect();
   try {
     const result = await client.query(
-      "select action, before, after from audit_events where target_id = 'origin' order by at, id",
+      "select action, before, after from audit_events where target_id = 'origin' order by at, action",
     );
     return result.rows;
   } finally {

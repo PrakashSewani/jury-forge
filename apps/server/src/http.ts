@@ -7,7 +7,8 @@
 //   `GET /setup` page for the browser round trip; and `POST claim`, the claim's start (WP 1-16b).
 // - the main server also serves sign-in and the claim's public half (auth-routes.ts, WP 1-16b),
 //   and the owner's installation choice, the webhook self-test, and the webhook receiver
-//   (github-setup-routes.ts, WP 1-16c).
+//   (github-setup-routes.ts, WP 1-16c), re-authentication (`POST /api/auth/reauth`), and the
+//   owner's origin move (origin-move-routes.ts, WP 1-16d).
 //
 // The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
 // so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
@@ -28,14 +29,14 @@
 // bootstrap-token pause (WP 1-15b), which also logs at `error` when it starts.
 
 import { hostOf, type SetupState } from '@jury-forge/domain';
-import type { ComponentState, StoreReadiness } from '@jury-forge/store';
+import type { ActiveSession, ComponentState, StoreReadiness } from '@jury-forge/store';
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
   type FastifyRequest,
 } from 'fastify';
 import { type AuthPort, addAuthRoutes } from './auth-routes.ts';
-import type { AuthService } from './auth-service.ts';
+import { type AuthService, reauthUntil } from './auth-service.ts';
 import type { GithubAppStep } from './github-app-step.ts';
 import { addGithubSetupRoutes, type GithubSetupPort } from './github-setup-routes.ts';
 import {
@@ -45,6 +46,8 @@ import {
   sendProblem,
   wantsHtml,
 } from './http-common.ts';
+import { addOriginMoveRoutes, type OriginMovePort } from './origin-move-routes.ts';
+import type { PendingMoveView } from './origin-move-service.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
 import {
   appCreatedPage,
@@ -53,7 +56,7 @@ import {
   PAGE_HEADERS,
   setupHomePage,
 } from './setup-pages.ts';
-import { SetupProblem, type SetupService } from './setup-service.ts';
+import { SetupProblem, type SetupService, type SetupStatus } from './setup-service.ts';
 import type { TrustedProxies } from './trusted-proxies.ts';
 
 export const APP_PORT = 3000;
@@ -86,7 +89,9 @@ export interface AppServerOptions {
   /** The setup state for the `/readyz` body; omitted when not given. */
   setup?: () => Promise<SetupReadiness>;
   /** Sign-in and the claim's public half (WP 1-16b); omitted in tests that do not need it. */
-  auth?: AuthPort;
+  auth?: AuthPort & Pick<AuthService, 'requireFreshOwner'>;
+  /** The owner's origin move (WP 1-16d); it needs `auth`. */
+  originMove?: OriginMovePort;
   /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
   github?: GithubSetupPort;
   /** `TRUSTED_PROXIES` (WP 1-16c): then `request.ip` is the client behind them. */
@@ -171,25 +176,35 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  const { auth, github } = options;
+  const { auth, github, originMove } = options;
   if (auth !== undefined) {
     const homeSetup =
       github === undefined
         ? undefined
-        : async (): Promise<HomeSetup> => {
+        : async (session: ActiveSession): Promise<HomeSetup> => {
             const shown = (error: unknown) => {
               if (error instanceof SetupProblem) return { error: error.message };
               app.log.error({ err: error }, 'cannot read the GitHub setup state');
               return { error: 'see the app log' };
             };
-            const [installations, webhook] = await Promise.all([
+            const [installations, webhook, originView] = await Promise.all([
               github.installations().catch(shown),
               github.webhookStatus().catch(shown),
+              origin
+                .current()
+                .then((state) => ({
+                  url: state.origin?.url ?? null,
+                  frozen: state.frozen,
+                  tls_mode: state.tlsMode,
+                  reauth_until: reauthUntil(session)?.toISOString() ?? null,
+                }))
+                .catch(shown),
             ]);
-            return { installations, webhook };
+            return { installations, webhook, origin: originView };
           };
     addAuthRoutes(app, auth, homeSetup);
     if (github !== undefined) addGithubSetupRoutes(app, auth, github);
+    if (originMove !== undefined) addOriginMoveRoutes(app, auth, originMove);
   }
 
   // Caddy's on-demand TLS `ask` (deployment.md §4): 200 allows a certificate, anything else refuses.
@@ -219,8 +234,12 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
   return app;
 }
 
-export type SetupPort = Pick<SetupService, 'status' | 'activate' | 'setOrigin'> &
-  Pick<GithubAppStep, 'startManifest' | 'completeManifest' | 'enterApp'> &
+/** The setup state, plus a move still waiting for its callback to be pasted (WP 1-16d). */
+export type SetupStatusView = SetupStatus & { origin_move: PendingMoveView | null };
+
+export type SetupPort = Pick<SetupService, 'activate' | 'setOrigin'> & {
+  status(): Promise<SetupStatusView>;
+} & Pick<GithubAppStep, 'startManifest' | 'completeManifest' | 'enterApp'> &
   Pick<AuthService, 'startClaim'>;
 
 export const SETUP_BODY_LIMIT = 8 * 1024;

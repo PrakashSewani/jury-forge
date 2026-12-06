@@ -267,6 +267,10 @@ Checks (technical-approach §3.12, first-run-setup acceptance criterion 2):
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
 | Setup page loops / OAuth fails | Origin wrong or stale after a move | Re-run the origin step; the webhook URL moves with `PATCH /app/hook/config` and the callback URL is pasted on GitHub (ADR-0039); verify webhook delivery. |
+| After an origin move, sign-in lands on a GitHub `redirect_uri` error | The callback URL on the App's GitHub settings is still the old one | Open `GET /setup/api/state` on the host loopback: `origin_move.callback_url` and `origin_move.github_settings_url` are the URL to paste and the page to paste it on (WP 1-16d). The first sign-in on the new origin clears it. |
+| An origin move answers `hook_out_of_sync` (and `app` logs `hook_out_of_sync`) | The move failed after GitHub took the new webhook URL and the old one could not be put back | Set the App's webhook URL on GitHub to the `webhook_url` in the answer, then check `GET /setup/api/state`. The origin was not changed. |
+| An origin move answers `reauth_required` | No GitHub round trip in the last 5 minutes | Use "Confirm it is me with GitHub" on `/`, then move again. |
+| An origin move answers `origin_move_limited` | Three moves in the last hour | Wait until `retry_at` (also `Retry-After`). |
 | Origin cannot be saved | DNS/ports/TLS validation failed | Fix the typed reason (`dns_mismatch`, `tls_unreachable`, `host_mismatch`); nothing is stored on failure. |
 | Setup reachable only on the host | Bootstrap is loopback-only by design | SSH tunnel to `127.0.0.1:8080`, or `jury-forge setup domain <host>` |
 | `app` and `worker` never start | The `migrate` container failed | `docker compose logs migrate`; fix the cause and re-run `docker compose up -d`. |

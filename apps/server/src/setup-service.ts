@@ -227,27 +227,7 @@ export class SetupService {
         });
       }
       url = given.origin.url;
-      const dns = await checkOriginDns(given.origin.host, this.#dns);
-      if (!dns.ok) {
-        if (dns.reason === 'dns_error') {
-          throw new SetupProblem(503, 'dns_error', 'DNS did not answer; try again.', {
-            detail: dns.detail,
-          });
-        }
-        if (dns.reason === 'dns_unresolved') {
-          throw new SetupProblem(
-            422,
-            'dns_unresolved',
-            `Create an A or AAAA record for ${given.origin.host} that points at this host.`,
-          );
-        }
-        throw new SetupProblem(
-          422,
-          'dns_private',
-          `${given.origin.host} resolves to an address that is not public.`,
-          { addresses: dns.addresses },
-        );
-      }
+      await requirePublicName(given.origin.host, this.#dns);
     }
 
     const tlsMode: TlsMode = request.tls_front ? 'front' : 'caddy';
@@ -395,6 +375,31 @@ export class SetupService {
   #secondsUntil(when: Date): number {
     return Math.max(1, Math.ceil((when.getTime() - this.#now()) / 1000));
   }
+}
+
+/**
+ * The pre-save DNS check of Stage 1.5, as a refusal: the name has an A or AAAA record
+ * (`dns_unresolved`), none of them is private (`dns_private`), and the resolver answered
+ * (`dns_error`, retry). Shared with the owner's origin move (WP 1-16d).
+ */
+export async function requirePublicName(host: string, dns: DnsLookup): Promise<void> {
+  const result = await checkOriginDns(host, dns);
+  if (result.ok) return;
+  if (result.reason === 'dns_error') {
+    throw new SetupProblem(503, 'dns_error', 'DNS did not answer; try again.', {
+      detail: result.detail,
+    });
+  }
+  if (result.reason === 'dns_unresolved') {
+    throw new SetupProblem(
+      422,
+      'dns_unresolved',
+      `Create an A or AAAA record for ${host} that points at this host.`,
+    );
+  }
+  throw new SetupProblem(422, 'dns_private', `${host} resolves to an address that is not public.`, {
+    addresses: result.addresses,
+  });
 }
 
 export function parsed<T>(result: ParseResult<T>): T {

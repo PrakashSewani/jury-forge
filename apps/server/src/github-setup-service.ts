@@ -14,13 +14,7 @@
 //   origin, `GET /app/hook/config` must show `insecure_ssl` = 0 and the webhook URL on this
 //   origin. The status read runs it; a failure is re-checked at most every 30 s.
 
-import {
-  type MasterKey,
-  open,
-  parseAppPrivateKey,
-  signAppJwt,
-  webhookSignatureValid,
-} from '@jury-forge/crypto';
+import { type MasterKey, open, webhookSignatureValid } from '@jury-forge/crypto';
 import {
   checkFrontHookConfig,
   createTokenBucket,
@@ -44,6 +38,7 @@ import {
   type Store,
   selectInstallation,
 } from '@jury-forge/store';
+import { appJwt } from './github-app-jwt.ts';
 import {
   type AppInstallation,
   GithubApiError,
@@ -319,11 +314,7 @@ export class GithubSetup {
   }
 
   async #jwt(): Promise<string> {
-    const app = await this.#app();
-    const orgId = await instanceOrgId(this.#o.store);
-    const sealed = await readAppSecret(this.#o.store, 'github_app_private_key');
-    const pem = open(this.#o.masterKey, sealed, `${orgId}/github_app_private_key`).toString('utf8');
-    return signAppJwt(parseAppPrivateKey(pem), app.appId, Math.floor(this.#now() / 1000));
+    return appJwt(this.#o.store, this.#o.masterKey, await this.#app(), this.#now());
   }
 
   async #webhookSecret(): Promise<Buffer | null> {

@@ -5,6 +5,7 @@
 
 import type { ManifestHandoff } from './github-app-step.ts';
 import type { InstallationView, SelectedView, WebhookStatus } from './github-setup-service.ts';
+import type { OriginMoveResult } from './origin-move-service.ts';
 
 export const PAGE_HEADERS = {
   'content-security-policy':
@@ -129,6 +130,17 @@ export interface HomeSetup {
     | { selected: SelectedView | null; installations: InstallationView[]; install_url: string }
     | { error: string };
   webhook: WebhookStatus | { error: string };
+  /** The origin and the re-authentication, for the move (WP 1-16d). */
+  origin: HomeOrigin | { error: string };
+}
+
+export interface HomeOrigin {
+  url: string | null;
+  /** `PUBLIC_URL` sets it: the move is an environment change. */
+  frozen: boolean;
+  tls_mode: 'caddy' | 'front';
+  /** When the session's re-authentication stops counting, or null when it does not count now. */
+  reauth_until: string | null;
 }
 
 export function homePage(input: { login: string; csrf: string; setup?: HomeSetup } | null): string {
@@ -147,7 +159,8 @@ ${
   input.setup === undefined
     ? ''
     : `${installationSection(input.setup.installations, csrf)}
-${webhookSection(input.setup.webhook, csrf)}`
+${webhookSection(input.setup.webhook, csrf)}
+${originSection(input.setup.origin, csrf)}`
 }
 <form method="post" action="/api/auth/logout">
 ${csrf}
@@ -214,4 +227,54 @@ ${front}
 ${csrf}
 <p><button type="submit">Ask GitHub to redeliver its latest webhook</button></p>
 </form>`;
+}
+
+function originSection(view: HomeSetup['origin'], csrf: string): string {
+  const title = '<h2>Origin</h2>';
+  if ('error' in view)
+    return `${title}
+<p>Could not read the origin: ${escapeHtml(view.error)}</p>`;
+  const where = `<p>This instance answers at <code>${escapeHtml(view.url ?? 'no origin yet')}</code>.</p>`;
+  if (view.frozen) {
+    return `${title}
+${where}
+<p>The environment variable <code>PUBLIC_URL</code> sets it. To move it, change the variable and restart.</p>`;
+  }
+  const reauth =
+    view.reauth_until === null
+      ? '<p>Moving the origin needs a fresh sign-in with GitHub (valid for 5 minutes). It is not confirmed now.</p>'
+      : `<p>Confirmed with GitHub until ${escapeHtml(view.reauth_until)}.</p>`;
+  return `${title}
+${where}
+${reauth}
+<form method="post" action="/api/auth/reauth">
+${csrf}
+<p><button type="submit">Confirm it is me with GitHub</button></p>
+</form>
+<form method="post" action="/api/setup/origin/move">
+${csrf}
+<p><label for="m-origin">Move to a new origin, https://&lt;host&gt;</label><br><input id="m-origin" name="origin" type="url" placeholder="https://jury.example.com" required></p>
+<p><input id="m-front" name="tls_front" type="checkbox" value="true"${view.tls_mode === 'front' ? ' checked' : ''}> <label for="m-front">I terminate TLS in front of Jury Forge</label></p>
+<p>The webhook URL on GitHub is updated for you. You then replace the callback URL by hand, and every session ends.</p>
+<p><button type="submit">Move the origin</button></p>
+</form>`;
+}
+
+/** The move's confirmation (ADR-0039 §3-4): what is left to do on GitHub. */
+export function originMovedPage(moved: OriginMoveResult): string {
+  return page(
+    'Origin moved',
+    `<p>The origin is now <strong>${escapeHtml(moved.origin)}</strong> (it was <code>${escapeHtml(moved.previous_origin)}</code>).
+GitHub's webhook URL is already <code>${escapeHtml(moved.webhook_url)}</code>. ${moved.sessions_ended} session(s) ended.</p>
+<p>One step is yours, because GitHub offers no API for it:</p>
+<ol>
+<li>Open <a href="${escapeHtml(moved.github_settings_url)}">the App's settings on GitHub</a>.</li>
+<li>Replace the <em>Callback URL</em> with <code>${escapeHtml(moved.callback_url)}</code> and save.</li>
+<li>Open <a href="${escapeHtml(moved.origin)}">${escapeHtml(moved.origin)}</a> and sign in. Signing in is what confirms the callback URL.</li>
+</ol>
+<p>Until then nobody can sign in: GitHub shows its own error and does not come back here. This page
+is not shown again; the same URLs are in the setup state on the host
+(<code>/setup/api/state</code>, <code>origin_move</code>). The webhook test and, behind a proxy, the TLS
+proof run again for the new origin.</p>`,
+  );
 }

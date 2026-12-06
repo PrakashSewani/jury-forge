@@ -7,6 +7,7 @@ import { REQUIRED_EVENTS, REQUIRED_PERMISSIONS } from '@jury-forge/domain';
 import { request } from 'undici';
 import { expect } from 'vitest';
 import { type RunningApp, startApp } from './app.ts';
+import type { DnsLookup } from './dns-check.ts';
 import type { RoleEnv } from './env.ts';
 import type { GithubResponse, GithubTransport } from './github-client.ts';
 import { createLogger } from './logger.ts';
@@ -63,6 +64,14 @@ export class FakeGithub {
     insecure_ssl: '0',
     content_type: 'json',
   };
+  /** The JSON bodies of every `PATCH /app/hook/config` (WP 1-16d). */
+  hookPatches: Record<string, string>[] = [];
+  /** From this patch (1-based) on, GitHub answers 500; null never fails. */
+  failHookPatchesFrom: number | null = null;
+  /** Answers a patch with this URL instead of the one sent (GitHub "did not apply" it). */
+  hookPatchEchoes: string | null = null;
+  /** Runs inside a patch, before GitHub answers: to change something at the worst moment. */
+  onHookPatch: (() => Promise<void>) | null = null;
   challenges = new Map<string, string>(); // code -> code_challenge
   exchanged: Record<string, string>[] = [];
   /** Every call, by method and path, for checks on what was asked. */
@@ -104,6 +113,24 @@ export class FakeGithub {
       this.redelivered.push(Number(attempt[1]));
       return { status: 202, body: {} };
     }
+    if (url.pathname === '/app/hook/config' && input.method === 'PATCH') {
+      this.hookPatches.push(input.json ?? {});
+      await this.onHookPatch?.();
+      if (
+        this.failHookPatchesFrom !== null &&
+        this.hookPatches.length >= this.failHookPatchesFrom
+      ) {
+        return { status: 500, body: { message: 'Server Error' } };
+      }
+      this.hookConfig = { ...this.hookConfig, url: input.json?.['url'] ?? null };
+      return {
+        status: 200,
+        body:
+          this.hookPatchEchoes === null
+            ? this.hookConfig
+            : { ...this.hookConfig, url: this.hookPatchEchoes },
+      };
+    }
     if (url.pathname === '/app/hook/config') return { status: 200, body: this.hookConfig };
     return { status: 404, body: {} };
   };
@@ -121,6 +148,8 @@ export class FakeGithub {
 export interface Reply {
   status: number;
   location: string | undefined;
+  /** The `Retry-After` header, when there is one. */
+  retryAfter: string | undefined;
   setCookies: string[];
   body: string;
   json(): unknown;
@@ -142,9 +171,11 @@ export async function call(url: string, init: CallInit = {}): Promise<Reply> {
   const body = await response.body.text();
   const raw = response.headers['set-cookie'];
   const location = response.headers['location'];
+  const retryAfter = response.headers['retry-after'];
   return {
     status: response.statusCode,
     location: typeof location === 'string' ? location : undefined,
+    retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined,
     setCookies: raw === undefined ? [] : Array.isArray(raw) ? raw : [raw],
     body,
     json: () => JSON.parse(body),
@@ -178,7 +209,7 @@ export interface Booted {
 /** Starts the `app` role on a migrated database. */
 export async function boot(
   url: string,
-  options: { trustedProxies?: TrustedProxies | null } = {},
+  options: { trustedProxies?: TrustedProxies | null; dns?: DnsLookup } = {},
 ): Promise<Booted> {
   const github = new FakeGithub();
   const lines: string[] = [];
@@ -202,7 +233,7 @@ export async function boot(
     appHost: '127.0.0.1',
     appPort: 0,
     tlsProbe: async () => ({ issued: true, issuer: 'Test CA', validTo: 'Jan 1 2100' }),
-    dns: { resolve4: async () => ['93.184.215.14'], resolve6: async () => [] },
+    dns: options.dns ?? { resolve4: async () => ['93.184.215.14'], resolve6: async () => [] },
     github: github.transport,
   });
   const token = /"setup_token":"(jfs_[^"]+)"/.exec(lines.join(''))?.[1] as string;

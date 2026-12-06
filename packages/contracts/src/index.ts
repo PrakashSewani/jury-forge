@@ -21,6 +21,8 @@ export type {
 export {
   type ManifestCallbackQuery,
   ManifestCallbackQuerySchema,
+  type OriginMoveRequest,
+  OriginMoveRequestSchema,
   type ParseResult,
   parseSetupRequest,
   type SetupAppRequest,

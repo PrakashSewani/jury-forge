@@ -20,6 +20,7 @@ import {
   masterKeyReadiness,
   verifyMasterKeyAtStart,
 } from './master-key-check.ts';
+import { OriginMover } from './origin-move-service.ts';
 import { OriginService } from './origin-service.ts';
 import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
@@ -64,10 +65,11 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     probe: options.tlsProbe ?? createTlsProbe(),
   });
   const github = options.github ?? createGithubTransport();
+  const dns = options.dns ?? createDnsLookup();
   const setupService = new SetupService({
     store,
     origin,
-    dns: options.dns ?? createDnsLookup(),
+    dns,
     onReadinessError: (error) =>
       logger.warn({ listener: 'setup', err: error }, 'cannot read the origin state'),
     onPause: (until) =>
@@ -84,11 +86,24 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     masterKey: env.masterKey,
   });
   const githubSetup = new GithubSetup({ store, origin, github, masterKey: env.masterKey });
+  const mover = new OriginMover({
+    store,
+    origin,
+    github,
+    masterKey: env.masterKey,
+    dns,
+    onOutOfSync: ({ webhookUrl }) =>
+      logger.error(
+        { code: 'hook_out_of_sync', webhook_url: webhookUrl },
+        "a failed origin move left GitHub's webhook URL changed: set it back on GitHub",
+      ),
+  });
   const app = buildAppServer({
     logger,
     origin,
     auth,
     github: githubSetup,
+    originMove: mover,
     trustedProxies: env.trustedProxies,
     readiness: async (): Promise<AppComponents> => {
       const components = await checkReadiness(store, {
@@ -120,7 +135,10 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
   const setup = buildSetupServer({
     logger: setupLogger,
     setup: {
-      status: () => setupService.status(),
+      status: async () => ({
+        ...(await setupService.status()),
+        origin_move: await mover.pending(),
+      }),
       activate: (body, context) => setupService.activate(body, context),
       setOrigin: (body, context) => setupService.setOrigin(body, context),
       startManifest: (body, context) => appStep.startManifest(body, context),

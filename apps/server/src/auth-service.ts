@@ -17,6 +17,18 @@
 // After the claim, `GET /api/auth/github` starts a sign-in with a `login` intent. MVP has one
 // operator: only the owner's GitHub account may sign in (`not_owner`, audited).
 //
+// Re-authentication (WP 1-16d; owner decision 2026-12-06) is a fresh GitHub round trip for a
+// sensitive action, here moving the origin. `POST /api/auth/reauth` (the owner's session and CSRF
+// token) stores a `reauth` intent bound to that session; the same callback uses it once, checks
+// that GitHub says the user is the owner, and stamps the session (`reauthenticated_at`). The
+// callback also requires the cookie of that same session (`reauth_session_mismatch`): otherwise a
+// thief with a stolen cookie could start a re-authentication and send its link to the owner, whose
+// already-authorized GitHub would redirect straight back and stamp the thief's session. The cookie
+// is SameSite=Lax, so it travels on GitHub's top-level redirect. The action needs a stamp no older
+// than REAUTH_MAX_AGE_MS (`reauth_required` otherwise). GitHub may skip its
+// own prompt for a browser that is already signed in; the round trip still proves a live GitHub
+// session now, with fresh state, and it needs no new secret.
+//
 // The user's GitHub token is used for the three reads and dropped. Sessions are random 256-bit
 // tokens, stored hashed. CSRF: SameSite=Lax, the exact Origin, and a token derived from the
 // cookie's secret (security.md §5). The public sign-in start and callback are reachable before
@@ -32,6 +44,8 @@ import {
   createTokenBucket,
   OAUTH_CALLBACK_PATH,
   oauthAuthorizeUrl,
+  REAUTH_MAX_AGE_MS,
+  reauthIsFresh,
   type TokenBucket,
   takeToken,
 } from '@jury-forge/domain';
@@ -39,6 +53,7 @@ import {
   type ActiveSession,
   appendAudit,
   type Claimant,
+  type ConsumeResult,
   claimInstance,
   consumeSetupIntent,
   createSetupIntent,
@@ -51,6 +66,7 @@ import {
   revokeSession,
   type Store,
   signIn,
+  stampReauth,
   useSession,
 } from '@jury-forge/store';
 import {
@@ -94,7 +110,9 @@ export type CallbackResult =
       csrf: string;
       installations: string[];
     }
-  | { kind: 'session'; sessionToken: string };
+  | { kind: 'session'; sessionToken: string }
+  /** A `reauth` round trip finished: the asking session is stamped (WP 1-16d). */
+  | { kind: 'reauthenticated' };
 
 export interface AuthServiceOptions {
   store: Store;
@@ -161,8 +179,14 @@ export class AuthService {
     };
   }
 
-  /** Public `GET /api/auth/github/callback`. */
-  async callback(query: unknown, context: AuthContext): Promise<CallbackResult> {
+  /**
+   * Public `GET /api/auth/github/callback`. `context.sessionToken` is the request's session cookie,
+   * which a re-authentication must match (WP 1-16d).
+   */
+  async callback(
+    query: unknown,
+    context: AuthContext & { sessionToken?: string | undefined },
+  ): Promise<CallbackResult> {
     const q = (typeof query === 'object' && query !== null ? query : {}) as Record<string, unknown>;
     if (typeof q['error'] === 'string') {
       throw new SetupProblem(400, 'oauth_denied', 'GitHub sign-in was cancelled or refused.', {
@@ -177,11 +201,17 @@ export class AuthService {
     this.#limit(context.ip);
 
     const stateHash = sha256(state);
-    let purpose: 'owner_claim' | 'login' = 'owner_claim';
-    let used = await consumeSetupIntent(this.#o.store, { purpose, stateHash, ...ctx(context) });
-    if (!used.ok && used.reason === 'unknown') {
-      purpose = 'login';
-      used = await consumeSetupIntent(this.#o.store, { purpose, stateHash, ...ctx(context) });
+    // The state belongs to one purpose; an unknown state is only counted, so try each in turn.
+    let purpose: 'owner_claim' | 'login' | 'reauth' = 'owner_claim';
+    let used: ConsumeResult = { ok: false, reason: 'unknown' };
+    for (const candidate of ['owner_claim', 'login', 'reauth'] as const) {
+      purpose = candidate;
+      used = await consumeSetupIntent(this.#o.store, {
+        purpose,
+        stateHash,
+        ...ctx(context),
+      });
+      if (used.ok || used.reason !== 'unknown') break;
     }
     if (!used.ok) {
       throw new SetupProblem(
@@ -190,6 +220,26 @@ export class AuthService {
         'This sign-in link is not valid any more. Start again.',
         { reason: used.reason },
       );
+    }
+
+    if (purpose === 'reauth') {
+      // Before GitHub is asked anything: the browser must hold the session that asked.
+      const asking = await this.session(context.sessionToken);
+      if (asking === null || used.sessionId === null || asking.sessionId !== used.sessionId) {
+        const orgId = await instanceOrgId(this.#o.store);
+        await appendAudit(this.#o.store.forOrg(orgId), {
+          actorType: 'session',
+          actorId: asking?.user.userId ?? null,
+          action: 'auth.reauth_refused',
+          after: { reason: 'session_mismatch' },
+          ...ctx(context),
+        });
+        throw new SetupProblem(
+          403,
+          'reauth_session_mismatch',
+          'Confirm it is you in the browser that started it, signed in as the owner. Start again.',
+        );
+      }
     }
 
     const { origin, app } = await this.#originAndApp();
@@ -215,6 +265,35 @@ export class AuthService {
       const sessionToken = randomBytes(32).toString('base64url');
       await signIn(this.#o.store, { claimant, sessionHash: sha256(sessionToken), ...ctx(context) });
       return { kind: 'session', sessionToken };
+    }
+
+    if (purpose === 'reauth') {
+      const owner = await readOwner(this.#o.store);
+      if (owner === null || owner.githubId !== user.id || used.sessionId === null) {
+        await this.#audit(
+          'auth.reauth_refused',
+          { reason: 'not_owner', login: user.login, github_id: user.id },
+          context,
+        );
+        throw new SetupProblem(
+          403,
+          'not_owner',
+          `@${user.login} is not the owner of this instance, so this cannot confirm the owner.`,
+        );
+      }
+      const stamped = await stampReauth(this.#o.store, {
+        sessionId: used.sessionId,
+        userId: owner.userId,
+        ...ctx(context),
+      });
+      if (!stamped) {
+        throw new SetupProblem(
+          401,
+          'not_signed_in',
+          'Your session ended before GitHub answered. Sign in again.',
+        );
+      }
+      return { kind: 'reauthenticated' };
     }
 
     const installations = await this.#github(() =>
@@ -330,6 +409,49 @@ export class AuthService {
       if (typeof csrf !== 'string' || !sameText(csrf, csrfFor(token))) {
         throw new SetupProblem(403, 'csrf_failed', 'The form is not valid; reload the page.');
       }
+    }
+    return session;
+  }
+
+  /**
+   * `POST /api/auth/reauth`: the owner asks to confirm it is them. Returns GitHub's authorize URL;
+   * the callback stamps this session (WP 1-16d).
+   */
+  async startReauth(
+    token: string | undefined,
+    form: { body: unknown; origin: string | undefined },
+  ): Promise<{ authorize_url: string }> {
+    const session = await this.requireOwner(token, form);
+    const { origin, clientId } = await this.#originAndApp();
+    const { state, verifier, challenge } = newOAuthState();
+    await createSetupIntent(this.#o.store, {
+      purpose: 'reauth',
+      stateHash: sha256(state),
+      tokenId: null,
+      sessionId: session.sessionId,
+      pkceVerifier: verifier,
+    });
+    return {
+      authorize_url: oauthAuthorizeUrl({ clientId, origin, state, codeChallenge: challenge }),
+    };
+  }
+
+  /**
+   * The owner, as `requireOwner`, whose session also re-authenticated within REAUTH_MAX_AGE_MS:
+   * `reauth_required` (403) otherwise. For sensitive actions (ADR-0039; security.md §5).
+   */
+  async requireFreshOwner(
+    token: string | undefined,
+    form: { body: unknown; origin: string | undefined },
+  ): Promise<ActiveSession> {
+    const session = await this.requireOwner(token, form);
+    if (!isFresh(session)) {
+      throw new SetupProblem(
+        403,
+        'reauth_required',
+        `This needs a fresh sign-in with GitHub, within the last ${REAUTH_MAX_AGE_MS / 60_000} minutes. Confirm it is you, then try again.`,
+        { reauth_path: '/api/auth/reauth' },
+      );
     }
     return session;
   }
@@ -461,6 +583,16 @@ export class AuthService {
       ...ctx(context),
     });
   }
+}
+
+/** When the session's re-authentication stops counting, or null when it is not fresh now. */
+export function reauthUntil(session: ActiveSession): Date | null {
+  if (!isFresh(session) || session.reauthenticatedAt === null) return null;
+  return new Date(session.reauthenticatedAt.getTime() + REAUTH_MAX_AGE_MS);
+}
+
+function isFresh(session: ActiveSession): boolean {
+  return reauthIsFresh(session.reauthenticatedAt?.getTime() ?? null, session.now.getTime());
 }
 
 function ctx(context: SetupRequestContext) {
