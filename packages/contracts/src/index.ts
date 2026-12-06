@@ -1,6 +1,6 @@
 // zod schemas, API types, finding and receipt schemas, and the port interfaces that `pipeline`
 // depends on and the implementation packages provide. Imports no other workspace package.
-export type { DiffSink, StoredDiff } from './diff-sink.ts';
+export type { DiffStore, StoredDiff } from './diff-store.ts';
 export {
   type EnvironmentResult,
   LOG_LEVELS,

@@ -20,6 +20,7 @@ export {
   REVIEW_ACTION_IDENTIFIER,
   REVIEW_ACTION_LABEL,
 } from './check-run.ts';
+export { type FilePatch, type FileStatus, splitDiff } from './diff.ts';
 export { changedPathsOfDiff } from './diff-paths.ts';
 export {
   APP_NAME_MAX,
@@ -90,6 +91,24 @@ export {
   reauthIsFresh,
   webhookUrl,
 } from './origin-move.ts';
+export {
+  type CleanWording,
+  type Coverage,
+  type CoverageReason,
+  type CoverageState,
+  cleanWording,
+  coverageLine,
+  coverageOf,
+  isGeneratedPath,
+  isNeverQuote,
+  languageOf,
+  type ManifestEntry,
+  mainLanguages,
+  type Plan,
+  type PlanInput,
+  planReview,
+  unavailablePlan,
+} from './plan.ts';
 export {
   chooseMode,
   judgeMode,

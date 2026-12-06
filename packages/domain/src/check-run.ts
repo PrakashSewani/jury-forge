@@ -114,6 +114,14 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The pull request was closed before the review ran.',
       remedy: 'Reopen it and request the review again if you still want one.',
     },
+    no_reviewer: {
+      what: 'No reviewer could run for this review.',
+      remedy: 'Open the session to see why, fix it in Settings, then request the review again.',
+    },
+    plan_without_fetch: {
+      what: 'The review could not read the pull request.',
+      remedy: 'Request the review again.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

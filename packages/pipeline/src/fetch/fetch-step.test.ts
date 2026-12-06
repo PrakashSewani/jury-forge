@@ -1,5 +1,5 @@
 import {
-  type DiffSink,
+  type DiffStore,
   type FileAtCommit,
   type ForgeAdapter,
   ForgeError,
@@ -124,8 +124,11 @@ function forgeOf(w: World): ForgeAdapter {
   } as unknown as ForgeAdapter;
 }
 
-const sink = (w: World, maxBytes = 2_097_152): DiffSink => ({
+const sink = (w: World, maxBytes = 2_097_152): DiffStore => ({
   maxBytes,
+  async get() {
+    return w.stored[0] ?? null;
+  },
   async put(_org, bytes) {
     w.stored.push(bytes);
     return { id: 'artefact-1', size: bytes.byteLength, sha256: 'f'.repeat(64) };
@@ -135,7 +138,7 @@ const sink = (w: World, maxBytes = 2_097_152): DiffSink => ({
 // biome-ignore lint/suspicious/noExplicitAny: a stored step output, read field by field
 type StepOutput = Record<string, any>;
 
-const run = async (w: World, over: { target?: boolean; diffs?: DiffSink } = {}) => {
+const run = async (w: World, over: { target?: boolean; diffs?: DiffStore } = {}) => {
   const step = createFetchStep({
     forge: forgeOf(w),
     diffs: over.diffs ?? sink(w),

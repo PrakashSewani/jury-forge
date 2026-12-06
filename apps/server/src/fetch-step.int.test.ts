@@ -23,7 +23,7 @@ import {
 } from '@jury-forge/testkit';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { diffSinkFor, targetLoaderFor } from './fetch-wiring.ts';
+import { diffStoreFor, targetLoaderFor } from './fetch-wiring.ts';
 import { startReview } from './review-start.ts';
 
 const runtime = await requireContainerRuntime();
@@ -175,7 +175,7 @@ async function world(diff: string) {
 
   const step = createFetchStep({
     forge,
-    diffs: diffSinkFor(store),
+    diffs: diffStoreFor(store),
     loadTarget: targetLoaderFor(store),
   });
   const runIt = (attempt = 1) =>
