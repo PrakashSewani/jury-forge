@@ -203,6 +203,9 @@ importers:
       '@jury-forge/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@jury-forge/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
       '@jury-forge/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
@@ -251,7 +254,15 @@ importers:
 
   packages/forge: {}
 
-  packages/gateway: {}
+  packages/gateway:
+    dependencies:
+      undici:
+        specifier: 8.13.1
+        version: 8.13.1
+    devDependencies:
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
 
   packages/parsing: {}
 
