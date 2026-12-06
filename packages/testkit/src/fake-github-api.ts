@@ -78,6 +78,12 @@ export interface FakeGithubApi {
   readonly pulls: Map<number, FakePull>;
   files: Map<string, FakeFile>;
   checkRuns: Record<string, unknown>[];
+  /** `labeled` events in order, as the issue events API lists them. */
+  labelEvents: {
+    pull: number;
+    label: string;
+    actor: { login: string; type: string; id: number };
+  }[];
   /** Repository roles by login; a login not listed is not a collaborator (404, as on a private repository). */
   roles: Map<string, string>;
   reviews: { id: number; pull: number; body: string; commitId: string }[];
@@ -100,6 +106,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     files: new Map<string, FakeFile>(),
     checkRuns: [] as Record<string, unknown>[],
     roles: new Map<string, string>(),
+    labelEvents: [] as FakeGithubApi['labelEvents'],
     reviews: [] as FakeGithubApi['reviews'],
     comments: [] as Comment[],
     threads: [] as Thread[],
@@ -214,6 +221,32 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       });
     }
 
+    if (method === 'GET' && rest === '/issues') {
+      const label = url.searchParams.get('labels');
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const per = Number(url.searchParams.get('per_page') ?? 30);
+      const hits = [...state.pulls.values()].filter(
+        (x) => x.state === 'open' && (label === null || x.labels.includes(label)),
+      );
+      return send(
+        200,
+        hits
+          .slice((page - 1) * per, page * per)
+          .map((x) => ({ number: x.number, pull_request: { url: 'x' } })),
+      );
+    }
+    r = /^\/issues\/(\d+)\/events$/.exec(rest);
+    if (method === 'GET' && r !== null) {
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const per = Number(url.searchParams.get('per_page') ?? 30);
+      const all = state.labelEvents.filter((e) => e.pull === Number(r?.[1]));
+      return send(
+        200,
+        all
+          .slice((page - 1) * per, page * per)
+          .map((e) => ({ event: 'labeled', label: { name: e.label }, actor: e.actor })),
+      );
+    }
     r = /^\/collaborators\/([^/]+)\/permission$/.exec(rest);
     if (method === 'GET' && r !== null) {
       const role = state.roles.get(decodeURIComponent(r[1] as string));
@@ -462,6 +495,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     files: state.files,
     checkRuns: state.checkRuns,
     roles: state.roles,
+    labelEvents: state.labelEvents,
     reviews: state.reviews,
     comments: state.comments,
     threads: state.threads,
@@ -509,6 +543,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       state.comments.length = 0;
       state.threads.length = 0;
       state.roles.clear();
+      state.labelEvents.length = 0;
       state.pulls.clear();
       state.files.clear();
       state.valid.clear();

@@ -8,7 +8,11 @@ import type { ForgeAdapter } from '@jury-forge/contracts';
 import { createPacedForge } from '@jury-forge/forge';
 import { readGithubApp, type Store, writeGateFor } from '@jury-forge/store';
 import { type AdmitDeps, type AdmitResult, admitReview } from './admit-review.ts';
-import { createCheckRunReporter, type ReportContext } from './check-run-reporter.ts';
+import {
+  type CheckRunReporter,
+  createCheckRunReporter,
+  type ReportContext,
+} from './check-run-reporter.ts';
 import type { Admitted } from './trigger-gate.ts';
 
 export interface StartReviewDeps extends AdmitDeps {
@@ -34,22 +38,15 @@ export async function startReview(
   if (result.outcome === 'unknown_repository') return result;
 
   const inner = await deps.forgeFor(orgId);
-  let botLogin: string | null = (await deps.botLogin?.()) ?? null;
-  if (botLogin === null) {
-    const app = await readGithubApp(deps.store);
-    botLogin = app === null ? null : `${app.slug}[bot]`;
-  }
+  const reporter = await reporterFor(deps, orgId, result.installationId, inner);
   // Without the App there is nothing to report on; the turn or fallback is recorded all the same.
-  if (inner === null || botLogin === null) return result;
+  if (reporter === null || inner === null) return result;
 
   const { intent } = admitted;
   const [owner = '', name = ''] = intent.repo.fullName.split('/');
   const repo = { installationId: intent.installationId, owner, name };
   const headSha =
     intent.headSha ?? (await inner.getPullRequest({ repo, number: intent.prNumber })).headSha;
-  const forge = createPacedForge(inner, writeGateFor(deps.store, orgId, result.installationId), {
-    ...(deps.sleep === undefined ? {} : { sleep: deps.sleep }),
-  });
   const context: ReportContext = {
     orgId,
     sessionId: result.sessionId,
@@ -60,13 +57,6 @@ export async function startReview(
     trigger: intent.via === 'label' ? 'label' : 'check_run',
     fromFork: intent.fromFork,
   };
-  const reporter = createCheckRunReporter({
-    store: deps.store,
-    forge,
-    botLogin,
-    ...(deps.commentOnForks === undefined ? {} : { commentOnForks: deps.commentOnForks }),
-    ...(deps.now === undefined ? {} : { now: deps.now }),
-  });
   await reporter.report(
     context,
     result.outcome === 'turn'
@@ -74,4 +64,42 @@ export async function startReview(
       : { phase: 'fallback', fallback: result.fallback },
   );
   return result;
+}
+
+export interface ReporterFactoryDeps {
+  store: Store;
+  forgeFor: (orgId: string) => Promise<ForgeAdapter | null>;
+  /** Defaults to the stored App's `<slug>[bot]`. */
+  botLogin?: () => Promise<string | null>;
+  commentOnForks?: boolean;
+  now?: () => Date;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+}
+
+/**
+ * The reporter for one installation's pull requests: the adapter paced by the installation's gate, and
+ * the App's bot login. Null before the GitHub App exists.
+ */
+export async function reporterFor(
+  deps: ReporterFactoryDeps,
+  orgId: string,
+  installationUuid: string,
+  adapter?: ForgeAdapter | null,
+): Promise<CheckRunReporter | null> {
+  const inner = adapter === undefined ? await deps.forgeFor(orgId) : adapter;
+  let botLogin: string | null = (await deps.botLogin?.()) ?? null;
+  if (botLogin === null) {
+    const app = await readGithubApp(deps.store);
+    botLogin = app === null ? null : `${app.slug}[bot]`;
+  }
+  if (inner === null || botLogin === null) return null;
+  return createCheckRunReporter({
+    store: deps.store,
+    forge: createPacedForge(inner, writeGateFor(deps.store, orgId, installationUuid), {
+      ...(deps.sleep === undefined ? {} : { sleep: deps.sleep }),
+    }),
+    botLogin,
+    ...(deps.commentOnForks === undefined ? {} : { commentOnForks: deps.commentOnForks }),
+    ...(deps.now === undefined ? {} : { now: deps.now }),
+  });
 }

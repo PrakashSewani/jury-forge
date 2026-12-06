@@ -65,6 +65,8 @@ export function createPacedForge(
 
   return {
     getCollaboratorPermission: (repo, login) => inner.getCollaboratorPermission(repo, login),
+    listLabeledPullRequests: (repo, label) => inner.listLabeledPullRequests(repo, label),
+    findLabelActor: (ref, label) => inner.findLabelActor(ref, label),
     getPullRequest: (ref) => inner.getPullRequest(ref),
     getDiff: (ref) => inner.getDiff(ref),
     getFile: (repo, path, sha, maxBytes) => inner.getFile(repo, path, sha, maxBytes),

@@ -29,6 +29,8 @@ function adapter(over: Partial<Record<keyof ForgeAdapter, () => Promise<unknown>
   };
   const a = {
     getCollaboratorPermission: make('getCollaboratorPermission', 'write'),
+    listLabeledPullRequests: make('listLabeledPullRequests', []),
+    findLabelActor: make('findLabelActor', null),
     getPullRequest: make('getPullRequest', {}),
     getDiff: make('getDiff', ''),
     getFile: make('getFile', null),
@@ -60,7 +62,9 @@ describe('createPacedForge', () => {
     await forge.getCollaboratorPermission(repo, 'octocat');
     await forge.findCheckRunByExternalId(repo, 's', 'n', 'x');
     await forge.findIssueCommentByMarker(ref, 'm', 'bot');
-    expect(log).toHaveLength(8);
+    await forge.listLabeledPullRequests(repo, 'jury:pr-review');
+    await forge.findLabelActor(ref, 'jury:pr-review');
+    expect(log).toHaveLength(10);
     expect(calls).toEqual([]);
   });
 

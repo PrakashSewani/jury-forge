@@ -67,13 +67,27 @@ without another service.
 *As built (WP 1-23):* the request path is signature, size and replay checks, then one transaction (delivery row, payload artefact, job). The job reads the stored payload, maps it with `intentOf` (`domain`), keeps `installations` and `repositories` current (a suspended or removed installation stops accepting repository writes), calls the next stage's hook with the intent, and finishes the delivery. The hook has no listener yet: sessions and turns arrive with WP 1-26 and WP 1-31, so a delivery ends `processed` with its intent recorded. A job that fails its fifth attempt marks the delivery `failed`.
 | `session.turn` | Check Run action, `jury:pr-review` label, reply, push (recheck), policy | `queue_name = session:<id>`; `job_key = session:<id>:pending`, replace mode | MVP |
 | `publish.github` | A turn's `publish` step | `queue_name = install:<id>:writes` (the GitHub write queue, ADR-0024 §7) | MVP |
-| `cron: reconciler` | Every 10 min | graphile-worker cron | v1 (the webhook reconciler, capabilities.md) |
-| `cron: retention` | Daily | graphile-worker cron | MVP |
+| `cron:reconciler` | Every 10 min | graphile-worker cron | MVP for the `jury:pr-review` label (WP 1-28); the PR-checkbox trigger is v1 (WP 2-32) |
+| `cron:retention` | Daily | graphile-worker cron | MVP |
 | `cron: stalled sessions` | Hourly | graphile-worker cron | v1 (the stalled-session policy) |
 | `cron: reaction poll` | Every 5 min, open sessions only | graphile-worker cron | v1 (reactions as feedback) |
-| `cron: stuck-turn sweep` | Every 5 min | graphile-worker cron; fails turns `running` > 20 min (RP-03, configurable) | MVP |
-| `cron: catalog refresh` | Daily, staggered per provider | graphile-worker cron (plus the on-demand refresh) | MVP |
+| `cron:stuck-turn-sweep` | Every 5 min | graphile-worker cron; fails turns `running` > 20 min (RP-03, configurable) | MVP |
+| `cron:catalog-refresh` | Daily, staggered per provider | graphile-worker cron (plus the on-demand refresh) | MVP |
 | `index.incremental`, `index.full` | Branch review, default-branch push, parser upgrade | The index worker queue | v1.1 |
+
+*As built (WP 1-28 and 1-28a, 2026-12-06):* the four MVP crons are registered by every worker and fire once across them.
+**`cron:reconciler`** (`*/10 * * * *`): for each repository of an active installation (at most 200 a tick), the open
+pull requests under `jury:pr-review`'s label are listed; one whose current commit has no turn and no Check Run is
+read for who applied the label (the host's issue events) and sent through the **same safety core and admission** as a
+webhook, under the delivery id `reconcile:<installation>:<repository>:<pr>:<sha>`, so a commit is reconciled at most
+once; a refusal is audited once, not every tick; a repository that cannot be read is counted and skipped.
+**`cron:stuck-turn-sweep`** (`*/5 * * * *`): a turn `running` more than 20 minutes (a parameter, default 20) fails as
+`stuck` with an audit row, and its Check Run is completed with the failure's words and remedy. **`cron:catalog-refresh`**
+(`17 3 * * *`): one `provider.refresh` job for each provider that is not disabled or deleted, `runAt` spread over the
+following hour by a hash of the provider's id; the job refreshes as the system (`trigger: cron`, audited only when
+something changed): a model that left the list marks the reviewers that used it `configuration_error` and switches no
+binding, and a provider that cannot be reached keeps its catalogue and is marked `degraded`. **`cron:retention`**
+(`7 4 * * *`): expired artefacts (up to ten batches of 5,000) and graphile-worker's unused queue rows.
 
 Cron runs inside `worker`; there is no separate scheduler process. graphile-worker is designed to
 fire each cron tick once across workers. The WP 1-10 integration test proves it with two worker

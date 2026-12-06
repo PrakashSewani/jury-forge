@@ -162,6 +162,13 @@ export class ForgeError extends Error {
 export type ForgePermission = 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none';
 
 export interface ForgeAdapter {
+  /** Open pull requests of a repository that carry a label (numbers only; read each for its facts). */
+  listLabeledPullRequests(repo: ForgeRepo, label: string): Promise<number[]>;
+  /** Who applied the label most recently, or null when the host's history does not say. */
+  findLabelActor(
+    ref: PullRef,
+    label: string,
+  ): Promise<{ login: string; type: string; id: number | null } | null>;
   /** A user's permission in a repository: the safety core's check for who may ask for a review. */
   getCollaboratorPermission(repo: ForgeRepo, login: string): Promise<ForgePermission>;
   getPullRequest(ref: PullRef): Promise<PullRequestInfo>;

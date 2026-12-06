@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-26a merged; WP 1-27 written; 1-28 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-27 merged; WP 1-28 and 1-28a written; 1-29 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/check-run` (WP 1-27); it lands in `dev` through its pull request.
+**Branch:** `feat/crons` (WP 1-28 and 1-28a); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 29 of 51 work packages are done after this PR; 22 remain.**
+**Phase 1b: 31 of 51 work packages are done after this PR; 20 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-28, the reconciler cron** (and **1-28a**, the MVP maintenance crons, in parallel): every ten minutes,
-open pull requests with a pending `jury:pr-review` label and no Check Run or turn get the request enqueued, so a
-delivery dropped during downtime is recovered; 1-28a adds the stuck-turn sweep (which completes the Check Run
-under the failure rules, now that `reporter.report` exists), the daily catalogue refresh, and the other crons of
-technical-approach §3.3. Then the first review (1-29 to 1-34).
+**Next action:** **WP 1-29, fetch and instructions** (M1.5, the first review): the diff at the head commit, the instruction
+files at the **base** SHA (the S11 set, capped and trust-labelled), and the base-SHA `.jury-forge.yml` parsed and
+validated. A pull request that changes the instruction files is flagged and head edits are ignored. It is also the
+first real turn step, so it is where the routed turn gets its job and the Check Run's `started` and `routed` phases get
+their driver.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +41,18 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-28 reconciler and WP 1-28a maintenance crons)
+
+- **Built:** `cron:reconciler` (`reconcileLabels`: a labelled pull request whose commit was never handled goes through
+  the same safety core and admission as a webhook, keyed by repository, pull request, and commit); `cron:stuck-turn-sweep`
+  (`sweepStuckTurns`: a turn running more than 20 minutes fails as `stuck` and its Check Run is completed); `cron:catalog-refresh`
+  and `provider.refresh` (`catalogCronHandler`, `refreshProvider`: staggered over an hour, a removed model disables its
+  reviewer and switches no binding); `cron:retention` (`runRetention`); the forge's `listLabeledPullRequests` and
+  `findLabelActor`; the store's `listActiveRepositories`, `hasHandledHead`, `hasRefusal`, `failStuckTurns`, and
+  `readReportTarget`; `reporterFor` shared with `startReview`; the worker registers all four and builds one forge adapter
+  for its life (it had opened an egress for every call).
+- **Open question:** Q-063.
 
 ### Landed this session (2026-12-06, WP 1-27 Check Run lifecycle)
 
@@ -1245,6 +1257,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-28 and 1-28a locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (283 modules, 0 violations), licences, 1159 unit
+  tests, and 312 integration tests (39 files). (A first run failed on three lint rules in my test: fixed.)
+- Integration (PostgreSQL 17, the fake GitHub, a stub provider), 16 tests: **a label whose delivery was dropped is recovered** (turn,
+  Check Run, comment); a second tick and a request a webhook already made are skipped and write nothing; a new commit under a
+  label that is still on is reconciled again; a labeler without write access starts nothing and is audited once across three
+  ticks; a label with no recorded labeler starts nothing; unlabelled and closed pull requests are left alone; with no reviewer
+  bound the fallback is posted and audited once; one unreadable repository does not stop the other, and nothing runs before the
+  App exists. **A seeded stuck turn is failed and its Check Run completed** (`neutral`, the remedy, the comment edited, one audit
+  row); a turn that is young or not started is left; a second sweep writes nothing; an unreachable Check Run still fails the
+  turn; the threshold is a parameter. The daily tick queues one staggered refresh for each live provider and none for a disabled
+  one; **a model removed from a provider's list marks its reviewer `configuration_error`, the model `removed`, and leaves the
+  binding and the version as they were**; an unreachable provider keeps its catalogue and is `degraded`; **an expired artefact is
+  deleted** and a live one kept. Breaking the handled-commit check and the stuck threshold each failed the right tests.
+- **Not verified:** a cron firing on a real schedule (the queue's own two-worker test covers that a tick fires once); the
+  reconciler against a real GitHub's issues and events APIs (Q-058); the CI `image` job for this PR.
 
 **WP 1-27 locally:**
 

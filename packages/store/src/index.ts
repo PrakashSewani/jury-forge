@@ -40,6 +40,16 @@ export {
   recordCheckView,
   recordProgressComment,
 } from './check-runs.ts';
+export {
+  type ActiveRepository,
+  failStuckTurns,
+  hasHandledHead,
+  hasRefusal,
+  listActiveRepositories,
+  type ReportTarget,
+  readReportTarget,
+  type StuckTurn,
+} from './crons.ts';
 export { DatabaseUrlError, type ReadFile, resolveDatabaseUrl } from './database-url.ts';
 export type { DB } from './db.generated.ts';
 export {

@@ -259,6 +259,11 @@ author; a user's copy of the hidden marker is ignored, and a bot of another App 
 product edit their comment. The Check Run's details link is built from the stored origin (ADR-0021), never from
 a request's `Host`. Check Run text carries no machine code, no provider message, and no comment text.
 
+*As built (WP 1-28, T-05 and T-08):* the reconciler never trusts a label because it found one: who applied it is read from the
+host's history and judged by the same rules as a live request (a label from someone without write access starts
+nothing and is audited once), and a label with no recorded labeler starts nothing. A dropped delivery therefore cannot
+be turned into a review by anyone who could not have asked for it.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.
