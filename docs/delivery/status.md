@@ -45,7 +45,7 @@ variant's test. Everything is built and tested against a fake GitHub.
   - **`deploy/jury-forge doctor`** runs it in `app` and prints both, counted in one exit code.
 - **Not built:** the org IP allowlist and SAML checks (they need an org member's token), the `ask`
   refusals (logged, not stored), and provider reachability (M1.3).
-- **Verified:** see "Verified this session (2026-12-06)" below; not yet CI.
+- **Verified:** see "Verified this session (2026-12-06)" below; CI on PR #27 is green.
 - **Docs:** `operations.md` §7 (as built), `deployment.md` §3, the deploy README, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-17a host CLI)
@@ -1013,6 +1013,10 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 - `bash -n` passes on both scripts. The smoke test's new lines (the in-image doctor on the healthy
   stack, and again with another master key, expecting exit 1 and the remedy) are **not yet run**:
   they run in the CI `image` job.
+- **CI on PR #27** (run [47623708564](https://github.com/PrakashSewani/jury-forge/actions/runs/47623708564),
+  head `5cc338f`): all five jobs passed. Both `image` jobs ran the smoke test's new lines: the host
+  `doctor` with the in-image `doctor` inside `app` on the healthy stack, and the in-image `doctor`
+  with another master key (exit 1, `encryption_key_mismatch`, and its remedy).
 - **Not verified:** the in-image `doctor` against real github.com, and the wording of its remedies
   by someone who has not read the code.
 

@@ -612,7 +612,7 @@ and 1-17a is written.**
   crashing in-image doctor, no in-image run when the stack is down). The smoke test runs the
   in-image doctor with another master key and expects exit 1 and the remedy.
 
-  **Not yet:** the smoke test's new lines in CI.
+  CI on PR #27 passed all five jobs, the smoke test's new lines included.
 - **Not built, by design:** the org IP allowlist and SAML checks (they need an org member's token),
   the `ask` refusals (logged only), and provider reachability (M1.3).
 - **Carried forward:** provider checks with M1.3 (`local` provider addresses, ADR-0030); `doctor
