@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a merged; WP 1-20 written; 1-21 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-20 merged; WP 1-21 and 1-22 written; M1.4 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,13 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/gateway-complete` (WP 1-20); it lands in `dev` through its pull request.
+**Branch:** `feat/stub-provider` (WP 1-21 and 1-22, one PR); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-21, the stub provider**, after 1-20 merges: a deterministic, scripted provider in
-`testkit` (the replies of `testkit/src/provider-replies.ts` are its seed) and `pnpm dev:stub`, so that the
-full pipeline runs offline: an OpenAI-compatible and a Messages server that answer a scripted sequence,
-including a failure, a length stop, and an injection. WP 1-22 (secret redaction) is independent and
-plugs into the gateway's `redact` hook. After them the M1.4 webhook and safety core begins (WP 1-23).
+**Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
+**30 of 51 Phase 1b work packages remained before this PR; after it, 28.**
+
+**Next action:** **WP 1-23, webhook ingest** (M1.4): raw-body HMAC, an age check, `webhook_deliveries`
+dedup, event to intent mapping, persist and enqueue in one transaction, 202 in under 300 ms p99. A minimal
+receiver exists since WP 1-16c (`POST /api/webhooks/github`, signature over the raw body, the self-test
+redelivery); 1-23 grows it into the real ingest.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -38,6 +40,25 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-21 stub provider and WP 1-22 secret redaction)
+
+- **WP 1-22 (`gateway/src/redaction/`):** 21 gitleaks-derived rules plus entropy floors and placeholder
+  and reference skipping; a count per rule and never the secret; stable on redacted text. `complete()` gets
+  a `scrub` hook that runs over the system prompt and every message **before the request is built**
+  (counts on the result as `redactions`), and the instance's gateway turns it on and also redacts what is
+  kept as artefacts. A property test found that `\b` around a prefix token let a secret glued to other
+  text through; those rules now have no boundary.
+- **WP 1-21 (`testkit`, `pnpm dev:stub`):** `startStubProvider`: OpenAI Chat Completions, the Anthropic
+  Messages API, and model lists, answering any structured request with a valid value generated from the
+  schema in the request (the tool's parameters, the response format, or the schema written into the
+  prompt), and scripted failures (a status with headers, a length stop, prose, an invalid answer, a delay,
+  silence, a chosen value, a sequence that repeats its last). A whole capability probe passes against it on
+  both routes in every mode, and `complete()` returns valid values for any schema in every mode: the
+  pipeline runs offline.
+- **Not built:** a per-repository redaction policy, a block mode, and a pre-send manifest (Q-056).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `security.md` T-02, `CLAUDE.md` (the stub), Q-056, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-20 the gateway's `complete()`)
 
@@ -1149,6 +1170,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-21 and 1-22 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (234 modules, 0 violations), licences, 993 unit
+  tests, and 214 integration tests (29 files).
+- `redaction/redact.test.ts` (53 tests): every rule has a positive case built at run time (so the repo
+  holds no token-shaped string), a lookalike that must stay (placeholders, references like
+  `process.env.X`, git hashes, UUIDs, lockfile integrity hashes), a mixed diff corpus where no secret
+  survives and the code around it is unchanged, stability under a second pass, and properties (ordinary
+  text is untouched; a token wherever it sits is removed).
+- `complete.test.ts` and `model-gateway.int.test.ts`: a secret in the system prompt or any message never
+  reaches the server and is counted; the kept artefacts hold no secret even when the model's own answer
+  echoed one; the input cap is sized on what is sent.
+- `stub-provider.test.ts` (23 tests): the generator, both wire formats in every mode for any schema,
+  every scripted failure, a whole probe on both routes, the catalog and key check, and a locked stub.
+  `node scripts/dev-stub.ts` was run and answered `/v1/models` and a completion.
+- **Not verified:** the redaction ruleset against a real repository's history (false-positive rate); the
+  CI `image` job for this PR.
 
 **WP 1-20 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

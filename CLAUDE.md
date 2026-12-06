@@ -30,6 +30,7 @@ where to look, which commands work, and the conventions and traps found while bu
 | Unit tests | `npx vitest run --project unit <path>` |
 | Integration tests | `npx vitest run --project integration <file>` (needs Docker; starts PostgreSQL 17) |
 | Regenerate DB types | `npx vitest run --project integration -u packages/store/src/db.generated.int.test.ts` |
+| A model server with no key | `node scripts/dev-stub.ts` (`pnpm dev:stub`; `STUB_PORT`, `STUB_KEY`): scripted OpenAI and Messages answers, valid for any schema; `startStubProvider` in `@jury-forge/testkit` for tests |
 | Image | `docker build -t jury-forge:local .`; the unpacked root filesystem must stay under 250,000,000 bytes |
 
 Capture `check`'s exit code with `cmd > log 2>&1; echo $?`: a pipe hides it.

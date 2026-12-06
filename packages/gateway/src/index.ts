@@ -5,3 +5,4 @@ export * from './complete/index.ts';
 export * from './egress/index.ts';
 export * from './probe/index.ts';
 export * from './providers/index.ts';
+export * from './redaction/index.ts';

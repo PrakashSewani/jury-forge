@@ -42,6 +42,8 @@ export interface ModelCallOutput<T> {
   latencyMs: number;
   /** The prompt mode needed its one repair. */
   repaired: boolean;
+  /** What was withheld from the prompt before it was sent: a count per rule, never the secrets. */
+  redactions: { total: number; byRule: Record<string, number> };
   /** The redacted request and response of each HTTP call, as artefact ids (a request, then its response). */
   artefactIds: readonly { request: string; response: string }[];
 }

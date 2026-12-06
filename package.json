@@ -19,7 +19,8 @@
     "test": "vitest run --project unit",
     "test:coverage": "vitest run --project unit --coverage",
     "test:integration": "vitest run --project integration",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run check:deps && pnpm run check:licences && pnpm run test:coverage && pnpm run test:integration"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run check:deps && pnpm run check:licences && pnpm run test:coverage && pnpm run test:integration",
+    "dev:stub": "node scripts/dev-stub.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
