@@ -54,8 +54,8 @@ variant's test. Everything is built and tested against a fake GitHub.
     - the callback URL, the App's settings page, and the webhook URL are in the response and in
       `origin_move` on `GET /setup/api/state` until a sign-in follows the move;
     - the origin section and the confirmation page on `/`.
-- **Verified:** see "Verified this session (2026-12-06)" below.
-  - **Not verified:** the real round trip with github.com, and the smoke test's new checks in CI.
+- **Verified:** see "Verified this session (2026-12-06)" below; CI on PR #25 is green.
+  - **Not verified:** the real round trip with github.com.
 - **Found and fixed (review, before merge):**
   - the re-authentication callback did not check that the browser held the session that asked, so
     a thief with a stolen cookie could have had the owner follow a re-authentication link and stamp
@@ -983,11 +983,14 @@ Engine 29.8.2 through OrbStack):**
   regenerated with the test's `-u` and the drift test passes.
 - **Mutations,** each reverted: with the freshness check replaced by `true`, and with the check that
   the callback's browser holds the asking session removed, the move's integration tests fail.
-- The smoke test's new checks are syntax-checked with `bash -n` and **not yet run**: they run in the
-  CI `image` job.
-- **Not verified:** a real webhook update, callback paste, and sign-in on github.com; the pull
-  request's CI; Node 24 (the repository pin), because this machine has Node 26 only; the 5-minute
-  window with a real clock (the test ages the stamp by SQL).
+- **CI on PR #25** (run [47620954642](https://github.com/PrakashSewani/jury-forge/actions/runs/47620954642),
+  head `cc01ce4`): all five jobs passed. `pnpm check (linux/amd64)` (Node 24) took 2m26s; both
+  `image` jobs ran the smoke test with the new owner-route checks (no `Origin` is 403, no session is
+  401, `origin_move: null`); `typecheck + unit (linux/arm64)` and the TypeScript 5.x fallback
+  passed.
+- **Not verified:** a real webhook update, callback paste, and sign-in on github.com; the 5-minute
+  window with a real clock (the test ages the stamp by SQL). Node 24 locally (this machine has Node
+  26 only; CI ran Node 24).
 
 ## Verified earlier (2026-11-28, as written then)
 

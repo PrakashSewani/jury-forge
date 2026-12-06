@@ -537,7 +537,7 @@ written.**
     setup state carries `origin_move: null`.
 
   **Not yet:** the real round trip with github.com (the webhook update, the paste, the sign-in on a
-  new origin), and the smoke test's new checks in CI (syntax-checked locally).
+  new origin). CI on PR #25 passed all five jobs, the smoke test's new checks included.
 - **Found on the way:** the sign-in callback tried two intent purposes in a fixed `if`; it is now a
   loop over three. Every `consumeSetupIntent` result gained `sessionId`.
 - **Carried forward:**
