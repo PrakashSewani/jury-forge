@@ -254,6 +254,11 @@ no comment text). The abuse corpus (`safety.test.ts`, `trigger-gate.int.test.ts`
 from a bot or the App starts a turn, a review always needs a looked-up write permission, an unknown fact
 never grants, an automatic start is never on a fork) are the exit evidence.
 
+*As built (WP 1-27, T-05):* the progress comment is edited only if the App's bot wrote it (`findIssueCommentByMarker` takes the
+author; a user's copy of the hidden marker is ignored, and a bot of another App too), so nobody can make the
+product edit their comment. The Check Run's details link is built from the stored origin (ADR-0021), never from
+a request's `Host`. Check Run text carries no machine code, no provider message, and no comment text.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

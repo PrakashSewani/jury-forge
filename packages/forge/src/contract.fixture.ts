@@ -26,6 +26,8 @@ export interface ContractWorld {
   bigFile: { path: string; size: number };
   /** Logins and the permission each has in the repository; `none` for a login that is not a collaborator. */
   people: Record<string, ForgePermission>;
+  /** The login the host gives comments the adapter writes (the App's bot). */
+  botLogin: string;
   /** A pull request that does not exist. */
   missing: PullRef;
 }
@@ -101,6 +103,54 @@ export function forgeContract(name: string, world: () => Promise<ContractWorld>)
         title: 'Done',
         summary: 'Nothing to say.',
       });
+    });
+
+    it('finds a check run by its own id, and not by another id, name, or commit', async () => {
+      const w = await world();
+      const { id } = await w.adapter.createCheckRun(w.repo, {
+        name: 'Jury Forge',
+        headSha: w.headSha,
+        status: 'queued',
+        title: 't',
+        summary: 's',
+        externalId: 'find-me',
+      });
+      expect(
+        await w.adapter.findCheckRunByExternalId(w.repo, w.headSha, 'Jury Forge', 'find-me'),
+      ).toEqual({ id });
+      expect(
+        await w.adapter.findCheckRunByExternalId(w.repo, w.headSha, 'Jury Forge', 'other'),
+      ).toBeNull();
+      expect(
+        await w.adapter.findCheckRunByExternalId(w.repo, w.headSha, 'Other check', 'find-me'),
+      ).toBeNull();
+      expect(
+        await w.adapter.findCheckRunByExternalId(w.repo, 'd'.repeat(40), 'Jury Forge', 'find-me'),
+      ).toBeNull();
+    });
+
+    it('finds its own progress comment by marker, and ignores a comment from anyone else', async () => {
+      const w = await world();
+      const marker = '<!-- jury-forge-progress: s1:0 -->';
+      expect(await w.adapter.findIssueCommentByMarker(w.pull, marker, w.botLogin)).toBeNull();
+      const { id } = await w.adapter.createIssueComment(w.pull, `${marker}\n## Reviewing`);
+      expect(await w.adapter.findIssueCommentByMarker(w.pull, marker, w.botLogin)).toEqual({
+        id,
+        body: `${marker}\n## Reviewing`,
+      });
+      // Asked as if the author were someone else, the same comment is not ours.
+      expect(await w.adapter.findIssueCommentByMarker(w.pull, marker, 'someone-else')).toBeNull();
+      expect(
+        await w.adapter.findIssueCommentByMarker(
+          w.pull,
+          '<!-- jury-forge-progress: s2:0 -->',
+          w.botLogin,
+        ),
+      ).toBeNull();
+      await w.adapter.updateIssueComment(w.repo, id, `${marker}\n## Done`);
+      expect(
+        (await w.adapter.findIssueCommentByMarker(w.pull, marker, w.botLogin))?.body,
+      ).toContain('Done');
     });
 
     it('publishes one review with inline comments, and finds it again by its own id', async () => {

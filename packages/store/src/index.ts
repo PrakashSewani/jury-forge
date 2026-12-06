@@ -30,6 +30,16 @@ export {
   stampReauth,
   useSession,
 } from './auth.ts';
+export {
+  type CheckRunRow,
+  CLAIM_STALE_MS,
+  type Claim,
+  claimCheckRun,
+  readCheckRun,
+  recordCheckRunId,
+  recordCheckView,
+  recordProgressComment,
+} from './check-runs.ts';
 export { DatabaseUrlError, type ReadFile, resolveDatabaseUrl } from './database-url.ts';
 export type { DB } from './db.generated.ts';
 export {
@@ -188,6 +198,7 @@ export {
   type BudgetScopes,
   budgetBlocked,
   readRouteCandidates,
+  readTurnByDelivery,
   type SetBinding,
   setBinding,
 } from './router.ts';

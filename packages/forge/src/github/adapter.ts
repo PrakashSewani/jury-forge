@@ -207,6 +207,25 @@ export function createGithubForge(options: GithubForgeOptions): ForgeAdapter {
       return { id: Number(data.id) };
     },
 
+    async findCheckRunByExternalId(repo, headSha, name, externalId) {
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const { data } = await as(repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/commits/{ref}/check-runs', {
+            ...repoParams(repo),
+            ref: headSha,
+            check_name: name,
+            per_page: 100,
+            page,
+            headers: { authorization },
+          }),
+        );
+        const found = data.check_runs.find((run) => run.external_id === externalId);
+        if (found !== undefined) return { id: Number(found.id) };
+        if (data.check_runs.length < 100) return null;
+      }
+      return null;
+    },
+
     async updateCheckRun(repo, id, input) {
       await as(repo.installationId, (authorization) =>
         octokit.request('PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}', {
@@ -283,6 +302,29 @@ export function createGithubForge(options: GithubForgeOptions): ForgeAdapter {
         }),
       );
       return { id: Number(data.id) };
+    },
+
+    async findIssueCommentByMarker(ref, marker, authorLogin) {
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const { data } = await as(ref.repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', {
+            ...repoParams(ref.repo),
+            issue_number: ref.number,
+            per_page: 100,
+            page,
+            headers: { authorization },
+          }),
+        );
+        const found = data.find(
+          (comment) =>
+            (comment.body ?? '').includes(marker) &&
+            comment.user?.type === 'Bot' &&
+            comment.user.login.toLowerCase() === authorLogin.toLowerCase(),
+        );
+        if (found !== undefined) return { id: Number(found.id), body: found.body ?? '' };
+        if (data.length < 100) return null;
+      }
+      return null;
     },
 
     async updateIssueComment(repo, id, body) {
@@ -404,6 +446,7 @@ interface ThreadsData {
 }
 
 interface CheckPayload {
+  details_url?: string;
   status?: 'queued' | 'in_progress' | 'completed';
   conclusion?: 'success' | 'failure' | 'neutral' | 'cancelled' | 'timed_out' | 'action_required';
   external_id?: string;
@@ -418,6 +461,7 @@ function checkBody(input: Partial<CheckRunInput>): CheckPayload {
   if (input.status !== undefined) body.status = input.status;
   if (input.conclusion !== undefined) body.conclusion = input.conclusion;
   if (input.externalId !== undefined) body.external_id = input.externalId;
+  if (input.detailsUrl !== undefined) body.details_url = input.detailsUrl;
   if (input.actions !== undefined) {
     body.actions = input.actions.map((a) => ({
       identifier: a.identifier,

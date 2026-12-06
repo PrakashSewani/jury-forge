@@ -7,6 +7,7 @@
 // binding. There is no per-repository toggle beside it.
 
 import type { ModelUnavailable, RouteCandidate, Selection } from '@jury-forge/domain';
+import { sql } from 'kysely';
 import { appendAudit } from './audit.ts';
 import { instanceOrgId } from './origin.ts';
 import { type CurrentVersions, checkBindable } from './probes.ts';
@@ -254,4 +255,20 @@ export async function setBinding(
     });
     return { bindingId, created: existing === undefined };
   });
+}
+
+/** The turn a webhook delivery already made for a session, so a retried job does not make another. */
+export async function readTurnByDelivery(
+  store: Store,
+  orgId: string,
+  sessionId: string,
+  deliveryId: string,
+): Promise<{ id: string; config_snapshot: unknown } | undefined> {
+  return store
+    .forOrg(orgId)
+    .selectFrom('session_turns')
+    .select(['id', 'config_snapshot'])
+    .where('session_id', '=', sessionId)
+    .where(sql<string>`config_snapshot->>'delivery_id'`, '=', deliveryId)
+    .executeTakeFirst();
 }

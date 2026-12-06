@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-26 merged; WP 1-26a written; 1-27 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-26a merged; WP 1-27 written; 1-28 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/router-bindings` (WP 1-26a); it lands in `dev` through its pull request.
+**Branch:** `feat/check-run` (WP 1-27); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 28 of 51 work packages are done after this PR; 23 remain.**
+**Phase 1b: 29 of 51 work packages are done after this PR; 22 remain.**
 
-**Next action:** **WP 1-27, the Check Run lifecycle**: `queued` to `in_progress` to `completed`, the `PR review` action,
-failure reasons, and the placeholder comment option, matching the review-progress spec. It also gives the routed turn its
-job (a routed turn is queued but not enqueued yet) and posts the `action_required` fallback the router records. Then 1-28
-and 1-28a (crons), and the first review (1-29 to 1-34).
+**Next action:** **WP 1-28, the reconciler cron** (and **1-28a**, the MVP maintenance crons, in parallel): every ten minutes,
+open pull requests with a pending `jury:pr-review` label and no Check Run or turn get the request enqueued, so a
+delivery dropped during downtime is recovered; 1-28a adds the stuck-turn sweep (which completes the Check Run
+under the failure rules, now that `reporter.report` exists), the daily catalogue refresh, and the other crons of
+technical-approach §3.3. Then the first review (1-29 to 1-34).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +41,17 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-27 Check Run lifecycle)
+
+- **Built:** `checkRunView` and `progressComment` (`domain`: §1's table and §3's text as one pure function of the
+  phase); `check_runs` (migration 0016) with claim, take-over, and skip-a-repeat; `findCheckRunByExternalId` and
+  `findIssueCommentByMarker` (the forge port, GitHub, the fake, and the contract suite); `createCheckRunReporter`
+  and `startReview` (`apps/server`): admit, then report; the worker's `onAdmitted` calls it. Admission is keyed
+  by the webhook delivery, so a retry makes no second turn.
+- **Not yet:** the phases after `queued` have no driver until the pipeline's steps exist (WP 1-29 to 1-34); the
+  routed turn is not enqueued until then; cancel on label removal or merge (WP 1-39).
+- **Open question:** Q-062.
 
 ### Landed this session (2026-12-06, WP 1-26a router, bindings, and fallback)
 
@@ -1233,6 +1245,29 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-27 locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (277 modules, 0 violations), licences, 1158 unit
+  tests, and 296 integration tests (38 files). (A first run failed on a lint rule in my test: fixed.)
+- Unit (13): every phase's Check Run and progress comment against the spec's table; conclusions are only
+  `neutral`, `action_required`, or `cancelled`; a completed view always has a conclusion; the review action only
+  where a review can be requested, under the identifier the webhook reads; no machine code in any title,
+  summary, or comment; deterministic.
+- Contract and adapter: a check run found by its own id and not by another id, name, or commit; a progress
+  comment found by marker only when the App's bot wrote it (a user's copy and another App's bot are ignored).
+- Integration (PostgreSQL 17, the fake GitHub): a label request gives one Check Run (`queued`, the `PR review`
+  action, our `external_id`, a details link from the stored origin) and one progress comment; every later phase
+  updates the same two, ending `completed` and `neutral`; a Check Run action gets no comment; a second trigger
+  updates the existing check and does not repeat what it already said; a retried delivery makes no second turn,
+  check, or comment; a worker that died after creating the check finds it and makes no second; a fresh claim
+  makes the next worker retry; no reviewer bound and a required reviewer that cannot run are `action_required`
+  with the remedy, a fallback comment, and no turn; a fork under `commentOnForks: false` gets the check only; no
+  origin means no details link; a missing head commit is read from the host; no App means the turn is recorded
+  and nothing is posted. Breaking the look-up-before-create and the claim each failed the right tests.
+- **Not verified:** GitHub accepting a completed check run going back to `queued` on a re-trigger (Q-058, Q-062);
+  the three-at-once race is not proven by its own test (the claim is, by the busy and repeat tests); the CI
+  `image` job for this PR.
 
 **WP 1-26a locally:**
 

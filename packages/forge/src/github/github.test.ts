@@ -58,6 +58,7 @@ forgeContract('GitHub, against the fake API', async () => {
     author: { login: 'octocat', type: 'User' },
     file: { path: 'docs/CONVENTIONS.md', content: 'Use tabs.\nÜbung ✓\n' },
     bigFile: { path: 'vendor/big.bin', size: 5000 },
+    botLogin: 'jury-forge[bot]',
     people: {
       maint: 'maintain',
       triager: 'triage',
@@ -347,5 +348,42 @@ describe('publishing a review once (WP 1-25)', () => {
     await expect(
       publishReviewOnce(forge, { repo, number: 7 }, { ...input, externalId: '' }),
     ).rejects.toThrow(RangeError);
+  });
+});
+
+describe('the progress comment is only ever ours (WP 1-27)', () => {
+  it('ignores a user comment that carries our marker, and a bot of another App', async () => {
+    api.addPull({ number: 7 });
+    const marker = '<!-- jury-forge-progress: s1:0 -->';
+    const common = {
+      threadId: null,
+      reviewId: null,
+      path: null,
+      line: null,
+      issue: 7,
+      createdAt: new Date().toISOString(),
+    };
+    api.comments.push(
+      { id: 1, ...common, body: `${marker} hijack`, author: { login: 'mallory', type: 'User' } },
+      {
+        id: 2,
+        ...common,
+        body: `${marker} other app`,
+        author: { login: 'other-app[bot]', type: 'Bot' },
+      },
+    );
+    const { forge } = adapter();
+    expect(
+      await forge.findIssueCommentByMarker({ repo, number: 7 }, marker, 'jury-forge[bot]'),
+    ).toBeNull();
+    api.comments.push({
+      id: 3,
+      ...common,
+      body: `${marker} ours`,
+      author: { login: 'jury-forge[bot]', type: 'Bot' },
+    });
+    expect(
+      await forge.findIssueCommentByMarker({ repo, number: 7 }, marker, 'jury-forge[bot]'),
+    ).toMatchObject({ id: 3 });
   });
 });

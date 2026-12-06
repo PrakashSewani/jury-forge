@@ -83,6 +83,23 @@ Rules:
 - A Check Run is not a substitute for the review; it is the status surface. The review always carries
   the composition, findings, and verdict.
 
+*As built (WP 1-27, 2026-12-06):* `checkRunView` and `progressComment` (`domain`, pure) are §1's table and §3's text, one
+function of the phase, so saying a phase again changes nothing; the summary never prints a machine code (a test
+scans every phase), and a failure uses the shared taxonomy with its remedy. In the MVP the conclusion is
+`neutral`, `action_required` (the configuration fallbacks), or `cancelled`: never `failure`. The Check Run is
+named `Jury Forge`, offers the `PR review` action only while a review can be requested, and links to the
+session view built from the stored origin. `check_runs` (migration 0016) holds one row for each (session, head
+SHA): claimed before the check is created, found on the host by our own `external_id` if a worker died between
+creating and recording, and skipped when it would say the same thing. A review request on the same commit
+updates that Check Run. The progress comment (§3) is created for the label and UI picker (and for any fallback),
+never for the Check Run action, is found only among comments written by the App's bot by its hidden marker,
+and is edited, never re-posted; a fork with `commentOnForks: false` gets the check only. `startReview`
+admits (WP 1-26a), then reports; admission is keyed by the webhook delivery, so a retry after an outage finishes
+the report and starts no second review. The later phases (`started` to `cancelled`) are `reporter.report`,
+which the pipeline's steps call (WP 1-29 to 1-34) and the cancel paths call (label removed, merge: WP 1-39);
+the routed turn is not enqueued until those steps exist, because a turn with no steps would finish as a clean
+review of nothing.
+
 ## 2. Timing expectations
 
 | Event | Target |
