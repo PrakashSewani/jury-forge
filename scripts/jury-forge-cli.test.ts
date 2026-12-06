@@ -34,6 +34,11 @@ case "$*" in
     echo "\${FAKE_COMPOSE_VERSION-2.29.0}" ;;
   "compose ps --status running --services")
     for s in \${FAKE_RUNNING-postgres app worker caddy}; do echo "$s"; done ;;
+  "compose exec -T app /nodejs/bin/node /app/dist/main.js doctor")
+    [ -z "\${FAKE_DOCTOR_FAIL-}" ] || exit "$FAKE_DOCTOR_FAIL"
+    printf '%s' "\${FAKE_DOCTOR_OUT-  ok    database         PostgreSQL answers
+}"
+    exit "\${FAKE_DOCTOR_STATUS-0}" ;;
   compose\\ exec*)
     echo "setup token: jfs_rotated" ;;
 esac
@@ -279,7 +284,43 @@ describe('jury-forge doctor', () => {
     expect(run.out).toContain('ok    compose          v2.29.0');
     expect(run.out).toContain('ok    master key');
     expect(run.out).toContain('state bootstrapping; origin tls_issued');
-    expect(run.out).toContain('WP 1-17b');
+    expect(run.out).toContain('--- inside the stack (main.js doctor) ---');
+    expect(run.out).toContain('ok    database         PostgreSQL answers');
+    expect(logOf('calls.log')).toContain(
+      'docker compose exec -T app /nodejs/bin/node /app/dist/main.js doctor',
+    );
+  });
+
+  it('prints the in-image findings and counts their failures and warnings', () => {
+    healthy();
+    const run = cli(['doctor'], {
+      FAKE_DOCTOR_STATUS: '1',
+      FAKE_DOCTOR_OUT:
+        '  FAIL  master key       encryption_key_mismatch: this file is k1-aaaa, the database was set up with k1-bbbb\n        fix: restore the matching secrets/master_key\n  warn  queue lag        2 job(s) late\n        fix: look\n',
+    });
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('FAIL  master key       encryption_key_mismatch');
+    expect(run.out).toContain('fix: restore the matching secrets/master_key');
+    // One failure from the image; the warnings are the image's plus the host's owner-uid warnings.
+    expect(run.out).toMatch(/\n1 failure\(s\), [1-9]\d* warning\(s\)/);
+  });
+
+  it('fails when the in-image doctor prints nothing, or exits non-zero without a FAIL line', () => {
+    healthy();
+    const silent = cli(['doctor'], { FAKE_DOCTOR_OUT: '', FAKE_DOCTOR_STATUS: '1' });
+    expect(silent.status).toBe(1);
+    expect(silent.out).toMatch(/FAIL {2}in-image checks .*printed nothing \(exit 1\)/);
+
+    const crashed = cli(['doctor'], { FAKE_DOCTOR_STATUS: '3' });
+    expect(crashed.status).toBe(1);
+    expect(crashed.out).toMatch(/FAIL {2}in-image checks .*exited 3 without a FAIL line/);
+  });
+
+  it('does not run the in-image checks when the stack is down', () => {
+    healthy();
+    const run = cli(['doctor'], { FAKE_RUNNING: 'postgres' });
+    expect(run.status).toBe(1);
+    expect(logOf('calls.log')).not.toContain('main.js doctor');
   });
 
   const seeded: [string, () => void, Record<string, string>, RegExp, RegExp][] = [

@@ -580,13 +580,43 @@ and 1-17a is written.**
   **Not yet:** the in-image checks (1-17b). CI on PR #26 passed all five jobs, the smoke test's new
   lines included.
 - **Carried forward:**
-  - **1-17b:** `main.js doctor`: database, migrations at head, queue lag, worker pools, the master
-    key probe, App auth, `insecure_ssl`, the origin and `ask` refusals, the frozen-origin DNS check,
-    the stack's own egress, and setup abandoned 7 days; the host script runs it through
-    `docker compose` and prints both together. `setup disable` and `create-admin --recover` are
-    still not built.
+  - **1-17b (written 2026-12-06, below):** `main.js doctor`. `setup disable` and
+    `create-admin --recover` are still not built.
   - **Later:** `jury-forge verify`, `upgrade`, `backup`/`restore`, and `doctor --bundle` (WP 4-xx);
     rootless and user-namespace Docker in `init`.
+
+**Progress (2026-12-06): WP 1-17a is merged (PR #26, merge `784bec2`); WP 1-17b is written.**
+- **Built (1-17b):**
+  - **`store`:** `readQueueStatus` (worker pools from `worker_heartbeats`; jobs overdue, failed, and
+    held, from graphile-worker's tables) and `readSetupStartedAt` (read-only).
+  - **`apps/server`:** `main.js doctor` (`doctor.ts`): small checks that return `ok`, `warn`, or
+    `FAIL` with a `fix:` line, in the host script's layout, and exit 1 on any failure. Checks:
+    - the environment, `TRUSTED_PROXIES`, the database, migrations, and queue schema;
+    - the master key probe (`encryption_key_mismatch` names both key ids);
+    - worker pools, queue lag, and failed jobs;
+    - the origin, its DNS, its TLS state, and an unconfirmed origin move;
+    - GitHub as the stack reaches it: `github.com`, the App JWT call, the webhook's `insecure_ssl`
+      and URL (ADR-0036 §4), the installation, and a signed delivery on the origin;
+    - setup left incomplete for 7 days.
+  - **`deploy/jury-forge doctor`** runs it in `app` and prints both, counted in one exit code.
+- **The exit:** `doctor.int.test.ts` seeds each fault below against PostgreSQL, a booted `app`, and the
+  fake GitHub. On the healthy stack there is no warning or failure; then each of these is named
+  with its remedy: invalid environment (a variable named, the key never printed), a key file with
+  loose permissions, `TRUSTED_PROXIES` unset, a wrong master key, a frozen origin with no DNS record,
+  a private address, or a resolver error, a pending certificate, `insecure_ssl` on, a webhook URL
+  that is not the origin's, a suspended or missing installation, refused App credentials, GitHub
+  unreachable, setup stale for 8 days, PostgreSQL unreachable (no password printed), a missing
+  migration, no worker and a silent worker, a silent pool beside a live one, an overdue job, a
+  permanently failed job, and an origin move whose callback is unconfirmed (with the stale webhook
+  URL). The host script's tests cover its side (the in-image lines printed and counted, a silent or
+  crashing in-image doctor, no in-image run when the stack is down). The smoke test runs the
+  in-image doctor with another master key and expects exit 1 and the remedy.
+
+  CI on PR #27 passed all five jobs, the smoke test's new lines included.
+- **Not built, by design:** the org IP allowlist and SAML checks (they need an org member's token),
+  the `ask` refusals (logged only), and provider reachability (M1.3).
+- **Carried forward:** provider checks with M1.3 (`local` provider addresses, ADR-0030); `doctor
+  --bundle` (WP 4-xx).
 
 ### M1.3 — Providers and egress
 

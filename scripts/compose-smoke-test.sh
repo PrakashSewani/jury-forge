@@ -3,7 +3,8 @@
 # VMs (amd64 and arm64); an operator can run it on a test host.
 # 1. `docker compose up` of deploy/ is healthy and its boundaries hold. No origin is set, so every
 #    certificate is refused. The master key is in no log, and another key stops `app` with
-#    `encryption_key_mismatch` (WP 1-15a).
+#    `encryption_key_mismatch` (WP 1-15a); the host CLI's `doctor` passes on the healthy stack and the
+#    in-image `doctor` names the key fault (WP 1-17).
 # 2. With PUBLIC_URL set and Caddy pointed at Pebble (Let's Encrypt's test ACME server; test-only,
 #    never shipped), the configured name gets a valid certificate, every other name is refused,
 #    another Host gets 421, and /readyz reports tls_issued. `/` is the sign-in page (WP 1-16b). A
@@ -173,6 +174,14 @@ output=$(compose run --rm --no-deps -T app 2>&1) || status=$?
 test "$status" = 1 || fail "app started with another master key (exit $status)"
 echo "$output" | grep -q '"code":"encryption_key_mismatch"' ||
   fail "app did not report encryption_key_mismatch: $output"
+# The in-image doctor (WP 1-17b) names the same fault, with its remedy, and exits 1.
+status=0
+output=$(compose run --rm --no-deps -T app doctor 2>&1) || status=$?
+test "$status" = 1 || fail "doctor did not fail with another master key (exit $status)"
+echo "$output" | grep -q 'FAIL  master key .*encryption_key_mismatch' ||
+  fail "doctor did not report encryption_key_mismatch: $output"
+echo "$output" | grep -q 'fix: restore the matching secrets/master_key' ||
+  fail "doctor gave no remedy for the key: $output"
 sudo cp "$work/deploy/master_key.kept" "$work/deploy/secrets/master_key"
 sudo chown 65532:65532 "$work/deploy/secrets/master_key"
 sudo chmod 0400 "$work/deploy/secrets/master_key"

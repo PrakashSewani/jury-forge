@@ -31,6 +31,14 @@ export {
 export { DatabaseUrlError, type ReadFile, resolveDatabaseUrl } from './database-url.ts';
 export type { DB } from './db.generated.ts';
 export {
+  OVERDUE_AFTER_SECONDS,
+  POOL_SILENT_AFTER_SECONDS,
+  type QueueStatus,
+  readQueueStatus,
+  readSetupStartedAt,
+  type WorkerPoolStatus,
+} from './diagnostics.ts';
+export {
   type AppSecretKind,
   type CreateGithubApp,
   createGithubApp,
