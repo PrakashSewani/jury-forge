@@ -629,6 +629,16 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-19-2 is written** (WP 1-19-1 merged in PR #29).
+- **Built (1-19-2):** the add and change schemas (`contracts`); rename, status, key replacement, soft
+  delete, verification, and the refusal audit (`store`); `ProviderService` and `/api/v1/providers`
+  (`apps/server`): owner only, fresh re-authentication for add, key replacement, and delete, one egress
+  per call, a `local` host resolved, judged, and pinned, a rate limit of 10 a minute, and an audit row
+  for every action; and `doctor`'s provider checks (carried from 1-18).
+- **Not built:** the admin price route (needs the owner's approval), the probe routes (1-19a), the UI.
+- **Carried forward:** WP 1-19a reuses `verifyKey`'s request shape; WP 1-28a calls `refreshCatalog` and
+  `recordRefreshFailure` unchanged; WP 1-41 builds the providers page over this API.
+
 **Progress (2026-12-06): WP 1-19-1 is written.** WP 1-19 is two pull requests (owner, 2026-12-06):
 1-19-1, the catalog core, and 1-19-2, the service and API.
 - **Built (1-19-1):**

@@ -6,7 +6,7 @@ import { MasterKey } from '@jury-forge/crypto';
 import { REQUIRED_EVENTS, REQUIRED_PERMISSIONS } from '@jury-forge/domain';
 import { request } from 'undici';
 import { expect } from 'vitest';
-import { type RunningApp, startApp } from './app.ts';
+import { type RunningApp, type StartAppOptions, startApp } from './app.ts';
 import type { DnsLookup } from './dns-check.ts';
 import type { RoleEnv } from './env.ts';
 import type { GithubResponse, GithubTransport } from './github-client.ts';
@@ -156,7 +156,7 @@ export interface Reply {
 }
 
 export interface CallInit {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   body?: string | Buffer;
 }
@@ -209,7 +209,13 @@ export interface Booted {
 /** Starts the `app` role on a migrated database. */
 export async function boot(
   url: string,
-  options: { trustedProxies?: TrustedProxies | null; dns?: DnsLookup; masterKey?: MasterKey } = {},
+  options: {
+    trustedProxies?: TrustedProxies | null;
+    dns?: DnsLookup;
+    masterKey?: MasterKey;
+    /** More `startApp` options, for a test that needs them (the provider network, for one). */
+    app?: Partial<StartAppOptions>;
+  } = {},
 ): Promise<Booted> {
   const github = new FakeGithub();
   const lines: string[] = [];
@@ -235,6 +241,7 @@ export async function boot(
     tlsProbe: async () => ({ issued: true, issuer: 'Test CA', validTo: 'Jan 1 2100' }),
     dns: options.dns ?? { resolve4: async () => ['93.184.215.14'], resolve6: async () => [] },
     github: github.transport,
+    ...(options.app ?? {}),
   });
   const token = /"setup_token":"(jfs_[^"]+)"/.exec(lines.join(''))?.[1] as string;
   return {

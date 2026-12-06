@@ -5,6 +5,8 @@
 // claim it issues the bootstrap token if none is live, and serves the setup API (WP 1-15b). After
 // it, the owner picks the installation and runs the webhook self-test (WP 1-16c).
 
+import { hostname, networkInterfaces } from 'node:os';
+import type { Egress, EgressRule, Resolve } from '@jury-forge/gateway';
 import { checkReadiness, createStore, readSetupState, readTokenStatus } from '@jury-forge/store';
 import type { Logger } from 'pino';
 import { AuthService } from './auth-service.ts';
@@ -22,6 +24,7 @@ import {
 } from './master-key-check.ts';
 import { OriginMover } from './origin-move-service.ts';
 import { OriginService } from './origin-service.ts';
+import { ProviderService } from './provider-service.ts';
 import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
@@ -47,6 +50,12 @@ export interface StartAppOptions {
   dns?: DnsLookup;
   /** Defaults to the client pinned to api.github.com; tests pass a fake. */
   github?: GithubTransport;
+  /** Builds the egress for a provider call; defaults to the real module, tests pass a fake network. */
+  providerEgress?: (rule: EgressRule) => Egress;
+  /** Resolves a `local` provider's host; defaults to the system resolver. */
+  providerResolve?: Resolve;
+  /** Calls that may reach a provider each minute; defaults to 10. Tests raise it. */
+  providerBurst?: number;
 }
 
 export async function startApp(options: StartAppOptions): Promise<RunningApp> {
@@ -98,10 +107,33 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
         "a failed origin move left GitHub's webhook URL changed: set it back on GitHub",
       ),
   });
+  // What a provider may not point at: this instance's own listeners and names, and its database
+  // (ADR-0030 §4). The ports are filled in once the servers are listening.
+  const ownPorts: number[] = [];
+  const databaseHost = hostOf(env.databaseUrl);
+  const providers = new ProviderService({
+    store,
+    masterKey: env.masterKey,
+    auth,
+    self: () => ({
+      ports: ownPorts,
+      addresses: Object.values(networkInterfaces())
+        .flatMap((list) => list ?? [])
+        .map((entry) => entry.address),
+      hosts: ['app', 'worker', 'migrate', 'caddy', 'postgres', hostname().toLowerCase()].concat(
+        databaseHost === null ? [] : [databaseHost],
+      ),
+    }),
+    proxyUrl: process.env['HTTPS_PROXY'] ?? process.env['https_proxy'] ?? null,
+    ...(options.providerEgress === undefined ? {} : { egressFor: options.providerEgress }),
+    ...(options.providerResolve === undefined ? {} : { resolve: options.providerResolve }),
+    ...(options.providerBurst === undefined ? {} : { networkBurst: options.providerBurst }),
+  });
   const app = buildAppServer({
     logger,
     origin,
     auth,
+    providers,
     github: githubSetup,
     originMove: mover,
     trustedProxies: env.trustedProxies,
@@ -175,7 +207,10 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
       'X-Forwarded-For is read from these peers only',
     );
   }
-  return { appPort: portOf(app.server.address()), setupPort: portOf(setup.server.address()), stop };
+  const appPort = portOf(app.server.address());
+  const setupPort = portOf(setup.server.address());
+  ownPorts.push(appPort, setupPort);
+  return { appPort, setupPort, stop };
 }
 
 /** `main.js app`: runs until SIGTERM or SIGINT. Exit 1 on a bad environment or a failed bind. */
@@ -217,6 +252,16 @@ export async function runApp(
   await running.stop();
   logger.info('app stopped');
   return 0;
+}
+
+/** The host of a database URL, lower case, or null when it has none. */
+function hostOf(url: string): string | null {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return host === '' ? null : host;
+  } catch {
+    return null;
+  }
 }
 
 function portOf(address: ReturnType<import('node:net').Server['address']>): number {

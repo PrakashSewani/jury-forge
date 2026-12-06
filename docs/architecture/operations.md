@@ -264,7 +264,9 @@ key ids); worker pools by heartbeat (none or silent over 120 s fails or warns), 
 than 5 minutes, and jobs out of attempts; the origin (frozen or stored, its DNS, TLS state, and a move
 whose callback no sign-in has confirmed); GitHub as the stack reaches it (`github.com`, the App JWT
 call, the webhook's `insecure_ssl` and URL against the origin (ADR-0036 §4), the installation's
-existence and suspension, and a signed delivery on the origin); and setup left incomplete for 7 days
+existence and suspension, and a signed delivery on the origin); each provider (WP 1-19-2: degraded, a
+catalog older than 72 hours, and for a `local` provider the addresses it is pinned to, plain HTTP
+across the network, and a name that no longer resolves to them, ADR-0030); and setup left incomplete for 7 days
 or more, with the stage. It prints the same `ok` / `warn` / `FAIL` layout, a `fix:` line for each, and
 exits 1 on any failure. **Not run:** the org IP allowlist and SAML/OAuth restrictions (they need an org
 member's token), the `ask` refusals (only logged, not stored), and provider reachability (M1.3).

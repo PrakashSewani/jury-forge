@@ -11,18 +11,22 @@
 // Not run: org-side blockers (IP allowlist, SAML, OAuth app restrictions) need an org member's token,
 // and the `ask` refusals are only logged, not stored, so neither is checked here.
 
+import { isIP } from 'node:net';
 import {
   appSettingsUrl,
   callbackUrl,
+  catalogFreshness,
   checkFrontHookConfig,
   nextSetupStep,
   type Origin,
   parseOrigin,
   webhookUrl,
 } from '@jury-forge/domain';
+import { classifyAddress, type Resolve, resolveWithSystem } from '@jury-forge/gateway';
 import {
   checkReadiness,
   createStore,
+  listProviders,
   OVERDUE_AFTER_SECONDS,
   POOL_SILENT_AFTER_SECONDS,
   readActiveInstallation,
@@ -70,6 +74,8 @@ export interface DoctorDeps {
   github?: GithubTransport;
   dns?: DnsLookup;
   tlsProbe?: TlsProbe;
+  /** Resolves a `local` provider's host again, to compare it with the pinned addresses. */
+  resolve?: Resolve;
   now?: () => number;
 }
 
@@ -113,6 +119,7 @@ export async function runDoctor(
     await checkQueue(out, store);
     const origin = await checkOrigin(out, store, roleEnv, deps);
     await checkGithub(out, store, roleEnv, origin, deps);
+    await checkProviders(out, store, deps);
     await checkSetupAge(out, store, origin, deps.now ?? Date.now);
   } catch (error) {
     out.fail(
@@ -475,6 +482,84 @@ async function checkGithub(
         `no signed delivery has reached ${origin.host} yet`,
         'as the owner, ask GitHub to redeliver its latest webhook',
       );
+  }
+}
+
+/**
+ * Providers (WP 1-19-2; ADR-0030): each one's state, a stale or failed catalog, and for a `local`
+ * provider the addresses it is pinned to, whether it uses plain HTTP, and whether its name still
+ * resolves to them (the egress rule refuses a changed answer, so a change means calls will fail).
+ * Not checked here: that a key still works (`POST /api/v1/providers/:id/verify` does, and spends a
+ * call), and provider reachability.
+ */
+async function checkProviders(out: Findings, store: Store, deps: DoctorDeps): Promise<void> {
+  const providers = await listProviders(store);
+  if (providers.length === 0) {
+    out.ok('providers', 'none configured yet (add one in setup; reviews cannot run without one)');
+    return;
+  }
+  const now = new Date((deps.now ?? Date.now)());
+  const resolve = deps.resolve ?? resolveWithSystem;
+  for (const provider of providers) {
+    const check = `provider ${provider.name}`;
+    if (provider.status === 'disabled') {
+      out.ok(check, 'disabled');
+      continue;
+    }
+    if (provider.status === 'degraded' || provider.status === 'configuration_error') {
+      out.warn(
+        check,
+        `${provider.status}; the last refresh failed with ${provider.lastRefreshError ?? 'an error'}`,
+        `POST /api/v1/providers/${provider.id}/verify as the owner; check the key, the provider's status, and the egress network`,
+      );
+    } else if (catalogFreshness(provider.catalogFetchedAt, now) === 'stale') {
+      out.warn(
+        check,
+        `the model catalog was last fetched ${provider.catalogFetchedAt?.toISOString() ?? 'never'}`,
+        `POST /api/v1/providers/${provider.id}/refresh as the owner; check that the worker runs`,
+      );
+    } else {
+      out.ok(
+        check,
+        `${provider.status}, catalog fetched ${provider.catalogFetchedAt?.toISOString()}`,
+      );
+    }
+    if (provider.kind !== 'local') continue;
+
+    const pinned = provider.pinnedAddresses ?? [];
+    const plainHttp = provider.allowedOrigin.startsWith('http:');
+    const crossesNetwork = pinned.some((address) => classifyAddress(address) !== 'loopback');
+    if (plainHttp && crossesNetwork) {
+      out.warn(
+        `${check} transport`,
+        `${provider.allowedOrigin} is plain HTTP to ${pinned.join(', ')}: code and prompts cross the network unencrypted`,
+        'serve the model over TLS, or keep it on loopback (ADR-0030)',
+      );
+    } else {
+      out.ok(
+        `${check} transport`,
+        `${provider.allowedOrigin}, ${plainHttp ? 'plain HTTP on loopback' : 'HTTPS'}, pinned to ${pinned.join(', ')}`,
+      );
+    }
+    const host = new URL(provider.allowedOrigin).hostname.replace(/^\[|\]$/g, '');
+    if (isIP(host) !== 0) continue;
+    try {
+      const answer = new Set(await resolve(host));
+      const same = answer.size === pinned.length && pinned.every((address) => answer.has(address));
+      if (!same) {
+        out.warn(
+          `${check} address`,
+          `${host} now resolves to ${[...answer].join(', ')}, not the pinned ${pinned.join(', ')}; calls are refused`,
+          'if the move is intended, delete the provider and add it again (it is pinned again, with the owner re-authenticating)',
+        );
+      }
+    } catch {
+      out.warn(
+        `${check} address`,
+        `${host} does not resolve from the app container`,
+        'check the name, the Docker network, and extra_hosts for host.docker.internal',
+      );
+    }
   }
 }
 

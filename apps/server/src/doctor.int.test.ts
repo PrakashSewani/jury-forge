@@ -6,7 +6,16 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MasterKey } from '@jury-forge/crypto';
-import { createStore, migrate, moveOrigin, readOriginSetting, readOwner } from '@jury-forge/store';
+import {
+  createProvider,
+  createStore,
+  migrate,
+  moveOrigin,
+  readOriginSetting,
+  readOwner,
+  recordRefreshFailure,
+  setProviderStatus,
+} from '@jury-forge/store';
 import { requireContainerRuntime, startPostgres } from '@jury-forge/testkit';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -450,6 +459,110 @@ describe.runIf(runtime)('doctor catches seeded faults (WP 1-17b)', () => {
         // GitHub still delivers to the old URL, and no delivery has reached the new host.
         expect(find(findings, 'webhook')[0]).toMatchObject({ level: 'fail' });
         expect(find(findings, 'webhook delivery')[0]).toMatchObject({ level: 'warn' });
+      } finally {
+        await store.destroy();
+        await stack.booted.app.stop();
+      }
+    }, 60_000);
+  });
+
+  describe('providers (WP 1-19-2; ADR-0030)', () => {
+    const entry = {
+      modelId: 'm',
+      displayName: null,
+      contextWindow: null,
+      maxOutput: null,
+      supportedEndpoints: ['chat'],
+      prices: null,
+      capabilities: {},
+      lifecycle: 'active' as const,
+      pricingSource: null,
+      enrichedFrom: null,
+    };
+    const base = {
+      wire: 'openai_compatible' as const,
+      baseUrl: 'https://gw.example.test/v1',
+      allowedOrigin: 'https://gw.example.test',
+      pinnedAddresses: null,
+      sealKey: null,
+      models: [entry],
+      actor: { type: 'user', id: null },
+    };
+    const local = (name: string, origin: string, addresses: string[]) => ({
+      ...base,
+      wire: 'local' as const,
+      name,
+      baseUrl: origin,
+      allowedOrigin: origin,
+      pinnedAddresses: addresses,
+    });
+
+    it('reports each provider, its pinned addresses, and plain HTTP; warns where code crosses the network', async () => {
+      const stack = await healthyStack();
+      const store = createStore({ databaseUrl: stack.url, maxConnections: 2 });
+      try {
+        await createProvider(store, { ...base, name: 'hosted' });
+        await createProvider(store, local('loopback', 'http://127.0.0.1:11434', ['127.0.0.1']));
+        await createProvider(store, local('lan', 'http://10.0.0.7:8000', ['10.0.0.7']));
+        await createProvider(store, local('named', 'http://llm.lan:8000', ['10.0.0.8']));
+        await createProvider(store, local('secure', 'https://llm.example.test', ['10.0.0.9']));
+        const findings = await runDoctor(stack.env, {
+          ...stack.deps,
+          // `llm.lan` has moved; `llm.example.test` has not.
+          resolve: async (host) => (host === 'llm.lan' ? ['10.0.0.99'] : ['10.0.0.9']),
+        });
+        expect(levels(findings, 'fail')).toEqual([]);
+        expect(levels(findings, 'warn').sort()).toEqual([
+          'provider lan transport',
+          'provider named address',
+          'provider named transport',
+        ]);
+        const detail = (check: string) => find(findings, check)[0]?.detail ?? '';
+        expect(detail('provider loopback transport')).toBe(
+          'http://127.0.0.1:11434, plain HTTP on loopback, pinned to 127.0.0.1',
+        );
+        expect(detail('provider lan transport')).toContain('plain HTTP to 10.0.0.7');
+        expect(find(findings, 'provider lan transport')[0]?.fix).toContain('TLS');
+        expect(detail('provider secure transport')).toBe(
+          'https://llm.example.test, HTTPS, pinned to 10.0.0.9',
+        );
+        expect(detail('provider named address')).toContain('now resolves to 10.0.0.99');
+        expect(detail('provider hosted')).toMatch(/^active, catalog fetched /);
+      } finally {
+        await store.destroy();
+        await stack.booted.app.stop();
+      }
+    }, 60_000);
+
+    it('warns about a degraded provider and a stale catalog, and passes a disabled one', async () => {
+      const stack = await healthyStack();
+      const store = createStore({ databaseUrl: stack.url, maxConnections: 2 });
+      try {
+        const degraded = await createProvider(store, { ...base, name: 'degraded' });
+        await recordRefreshFailure(store, {
+          providerId: degraded.id,
+          code: 'provider_unreachable',
+          actor: base.actor,
+          trigger: 'cron',
+        });
+        const old = new Date(Date.now() - 5 * 24 * 3_600_000);
+        await createProvider(store, { ...base, name: 'stale', at: old });
+        const off = await createProvider(store, { ...base, name: 'off' });
+        await setProviderStatus(store, {
+          providerId: off.id,
+          status: 'disabled',
+          actor: base.actor,
+        });
+        const findings = await runDoctor(stack.env, stack.deps);
+        expect(levels(findings, 'fail')).toEqual([]);
+        expect(levels(findings, 'warn').sort()).toEqual(['provider degraded', 'provider stale']);
+        expect(find(findings, 'provider degraded')[0]?.detail).toContain('provider_unreachable');
+        expect(find(findings, 'provider degraded')[0]?.fix).toContain('/verify');
+        expect(find(findings, 'provider stale')[0]?.fix).toContain('/refresh');
+        expect(find(findings, 'provider off')[0]).toMatchObject({
+          level: 'ok',
+          detail: 'disabled',
+        });
       } finally {
         await store.destroy();
         await stack.booted.app.stop();

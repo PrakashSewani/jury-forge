@@ -357,6 +357,44 @@ disable, delete, and the price override are WP 1-19-2.
   table. `PUT /api/v1/providers/:id/models/:modelId/price`, owner-only and audited, is proposed and
   needs the owner's approval before it is built.
 
+## As built (WP 1-19-2, 2026-12-06)
+
+The API and service over the catalog core. Routes are under `/api/v1/providers` on the main server
+(deployment.md §2); JSON fields are `snake_case`, like the rest of the API.
+
+| Method | Path | Notes |
+| ------ | ---- | ----- |
+| GET | `/providers`, `/providers/:id`, `/providers/:id/models` | Owner session. `has_key`, never a key. A model's `status` is `available` or `deprecated`, `pricing_source` is `catalog`, `registry`, `manual`, or `unknown`, and the provider's `catalog.freshness` is `never`, `fresh`, or `stale`. |
+| POST | `/providers` | **Fresh re-authentication.** `kind`, `name`, `base_url` (optional for `openai`, `anthropic`, `commandcode`, `openrouter`), `api_key` (optional only for `local`). 201 with the provider. |
+| POST | `/providers/:id/verify` | The key check, then a refresh; `last_verified_at` moves. |
+| POST | `/providers/:id/refresh` | Re-fetch the catalog. Answers what was added, deprecated, and returned, and the reviewers now in `configuration_error`. |
+| PATCH | `/providers/:id` | One change per request: `name`; `status` (`active` or `disabled`); or `api_key` (**fresh re-authentication**; the new key is checked first, and a key that fails replaces nothing). |
+| DELETE | `/providers/:id` | **Fresh re-authentication.** A soft delete: the key is deleted, the name is free, the models and audit rows stay, and reviewers that named one of its models become `configuration_error`. |
+
+- **Refusals, each with a stable `code`:** `not_signed_in` (401), `not_owner` and `reauth_required`
+  and `csrf_failed` (403; the first two are audited), `invalid_request` (400), `invalid_base_url`,
+  `origin_mismatch`, `key_required`, `invalid_key_format`, `local_refused` (with the egress `reason`,
+  audited with the URL and the resolved addresses), `local_unresolved`, `provider_auth_failed`,
+  `provider_no_models_endpoint`, `provider_empty_catalog`, `provider_check_failed`, and
+  `provider_egress_refused` (422), `provider_name_taken` and `provider_disabled` and `provider_state`
+  (409), `provider_not_found` (404), `rate_limited` (429 with `Retry-After`) and a provider's own
+  `provider_rate_limited`, and `provider_unreachable`, `provider_timeout`, `provider_server_error`,
+  `provider_bad_response`, and `provider_response_too_large` (502). A failed add, a refused local
+  address, and a failed key replacement are audited without the key or any provider message.
+- **One egress per call**, built for that provider alone: a hosted rule for its exact HTTPS origin
+  (through `HTTPS_PROXY` when set), or for `local` the pinned rule, never through the proxy. A `local`
+  host is resolved when the provider is added, judged by `pinLocalOrigin` (the instance's own app and
+  setup ports and addresses, `app`, `worker`, `postgres`, `caddy`, `migrate`, this host's name, and the
+  database host are refused), and pinned; a later different answer is refused at connect time. The
+  metrics listener does not exist yet, so its port is not in the list.
+- **Rate limit:** calls that reach a provider (add, verify, refresh, key replacement) share 10 a minute
+  for the instance.
+- **Not built:** `POST …/models/refresh-metadata` (a refresh already enriches from the registry); the
+  probe routes (WP 1-19a); the admin price override route (needs the owner's approval, above); an
+  `unknown` model status (`context_window` and `max_output` are null where unknown); the UI (WP 1-41).
+- **`doctor`** reports each provider, a degraded one, a catalog older than 72 hours, and a `local`
+  provider's pinned addresses, plain HTTP across the network, and a name that no longer resolves to them.
+
 ## Metrics
 
 - Provider add success rate on the first attempt, by kind, and the error codes of failures.

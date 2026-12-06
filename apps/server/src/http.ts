@@ -8,7 +8,8 @@
 // - the main server also serves sign-in and the claim's public half (auth-routes.ts, WP 1-16b),
 //   and the owner's installation choice, the webhook self-test, and the webhook receiver
 //   (github-setup-routes.ts, WP 1-16c), re-authentication (`POST /api/auth/reauth`), and the
-//   owner's origin move (origin-move-routes.ts, WP 1-16d).
+//   owner's origin move (origin-move-routes.ts, WP 1-16d), and the owner's provider API
+//   (`/api/v1/providers`, provider-routes.ts, WP 1-19-2).
 //
 // The setup listener answers only a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, any port),
 // so a page on another name that DNS-rebinds to 127.0.0.1 gets 421. A POST that a browser marks as
@@ -49,6 +50,7 @@ import {
 import { addOriginMoveRoutes, type OriginMovePort } from './origin-move-routes.ts';
 import type { PendingMoveView } from './origin-move-service.ts';
 import type { AskDecision, OriginReadiness, OriginState } from './origin-service.ts';
+import { addProviderRoutes, type ProviderPort } from './provider-routes.ts';
 import {
   appCreatedPage,
   type HomeSetup,
@@ -92,6 +94,8 @@ export interface AppServerOptions {
   auth?: AuthPort & Pick<AuthService, 'requireFreshOwner'>;
   /** The owner's origin move (WP 1-16d); it needs `auth`. */
   originMove?: OriginMovePort;
+  /** The owner's provider API (WP 1-19-2); it needs `auth`. */
+  providers?: ProviderPort;
   /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
   github?: GithubSetupPort;
   /** `TRUSTED_PROXIES` (WP 1-16c): then `request.ip` is the client behind them. */
@@ -176,7 +180,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  const { auth, github, originMove } = options;
+  const { auth, github, originMove, providers } = options;
   if (auth !== undefined) {
     const homeSetup =
       github === undefined
@@ -205,6 +209,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
     addAuthRoutes(app, auth, homeSetup);
     if (github !== undefined) addGithubSetupRoutes(app, auth, github);
     if (originMove !== undefined) addOriginMoveRoutes(app, auth, originMove);
+    if (providers !== undefined) addProviderRoutes(app, providers);
   }
 
   // Caddy's on-demand TLS `ask` (deployment.md §4): 200 allows a certificate, anything else refuses.

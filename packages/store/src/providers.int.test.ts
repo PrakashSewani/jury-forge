@@ -8,17 +8,24 @@ import { instanceOrgId } from './origin.ts';
 import {
   type CatalogEntry,
   createProvider,
+  deleteProvider,
   EmptyCatalogError,
   listProviderModels,
   listProviders,
+  markProviderVerified,
   ProviderNameTakenError,
   ProviderNotFoundError,
   ProviderStoreError,
   providerKeyContext,
+  providerModelCounts,
   readProvider,
   readProviderKey,
+  recordProviderRefusal,
   recordRefreshFailure,
   refreshCatalog,
+  renameProvider,
+  rotateProviderKey,
+  setProviderStatus,
 } from './providers.ts';
 import { createStore, type Store } from './store.ts';
 
@@ -612,6 +619,239 @@ describe.runIf(runtime)('providers and catalogs (WP 1-19)', () => {
           trigger: 'cron',
         });
         expect(await audit(store, 'provider.refresh_failed')).toHaveLength(1);
+      });
+    });
+  });
+  describe('changing a provider (WP 1-19-2)', () => {
+    const sealedWith = (tag: string) => ({
+      ciphertext: Buffer.from(`ct-${tag}`),
+      wrappedDek: Buffer.from(`dek-${tag}`),
+      keyId: 'k1',
+    });
+    const secretsOf = async (store: Store) => {
+      const orgId = await instanceOrgId(store);
+      return store
+        .forOrg(orgId)
+        .selectFrom('secrets')
+        .select(['id', 'ciphertext'])
+        .where('kind', '=', 'provider_api_key')
+        .execute();
+    };
+
+    it('counts models by state for the list', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, baseInput('main', [entry('a'), entry('b')]));
+        await refreshCatalog(store, {
+          providerId: p.id,
+          models: [entry('a')],
+          actor,
+          trigger: 'cron',
+        });
+        const q = await createProvider(store, baseInput('other', [entry('c')]));
+        const counts = await providerModelCounts(store);
+        expect(counts.get(p.id)).toEqual({ available: 1, removed: 1 });
+        expect(counts.get(q.id)).toEqual({ available: 1, removed: 0 });
+      });
+    });
+
+    it('marks a provider verified, with its audit row', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, baseInput('main', [entry('a')]));
+        const later = new Date(Date.now() + 3_600_000);
+        await markProviderVerified(store, {
+          providerId: p.id,
+          actor,
+          at: later,
+          detail: { key_check: 'models' },
+          requestId: 'r1',
+        });
+        expect((await readProvider(store, p.id))?.lastVerifiedAt?.getTime()).toBe(later.getTime());
+        const rows = await audit(store, 'provider.verified');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ target_id: p.id, request_id: 'r1' });
+        expect(rows[0]?.after).toEqual({ key_check: 'models' });
+      });
+    });
+
+    it('renames, refuses a live name, and allows keeping its own', async () => {
+      await withStore(async (store) => {
+        const a = await createProvider(store, baseInput('one', [entry('a')]));
+        await createProvider(store, baseInput('two', [entry('a')]));
+        await renameProvider(store, { providerId: a.id, name: 'uno', actor });
+        expect((await readProvider(store, a.id))?.name).toBe('uno');
+        await expect(
+          renameProvider(store, { providerId: a.id, name: 'two', actor }),
+        ).rejects.toThrow(ProviderNameTakenError);
+        await renameProvider(store, { providerId: a.id, name: 'uno', actor });
+        const [row] = await audit(store, 'provider.renamed');
+        expect(row?.before).toEqual({ name: 'one' });
+        expect(row?.after).toEqual({ name: 'uno' });
+      });
+    });
+
+    it('disables and enables, and enabling a provider that is not disabled is refused', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, baseInput('main', [entry('a')]));
+        await expect(
+          setProviderStatus(store, { providerId: p.id, status: 'active', actor }),
+        ).rejects.toThrow(ProviderStoreError);
+        expect(
+          await setProviderStatus(store, { providerId: p.id, status: 'disabled', actor }),
+        ).toBe('disabled');
+        expect((await readProvider(store, p.id))?.status).toBe('disabled');
+        expect(await setProviderStatus(store, { providerId: p.id, status: 'active', actor })).toBe(
+          'active',
+        );
+
+        // A provider whose last refresh failed comes back degraded, not active.
+        await recordRefreshFailure(store, {
+          providerId: p.id,
+          code: 'provider_unreachable',
+          actor,
+          trigger: 'cron',
+        });
+        await setProviderStatus(store, { providerId: p.id, status: 'disabled', actor });
+        expect(await setProviderStatus(store, { providerId: p.id, status: 'active', actor })).toBe(
+          'degraded',
+        );
+        expect(await audit(store, 'provider.disabled')).toHaveLength(2);
+        expect(await audit(store, 'provider.enabled')).toHaveLength(2);
+      });
+    });
+
+    it('rotates the key: the new one opens under the same context and the old row is gone', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, {
+          ...baseInput('main', [entry('a')]),
+          sealKey: () => sealedWith('old'),
+        });
+        const before = await readProviderKey(store, p.id);
+        const contexts: string[] = [];
+        await rotateProviderKey(store, {
+          providerId: p.id,
+          actor,
+          sealKey: (context) => {
+            contexts.push(context);
+            return sealedWith('new');
+          },
+          audit: { key_check: 'completion' },
+        });
+        const after = await readProviderKey(store, p.id);
+        expect(after?.sealed.ciphertext.toString()).toBe('ct-new');
+        expect(after?.context).toBe(before?.context);
+        expect(contexts).toEqual([before?.context]);
+        expect((await secretsOf(store)).map((s) => s.ciphertext.toString())).toEqual(['ct-new']);
+        const [row] = await audit(store, 'provider.key_rotated');
+        expect(row?.before).toEqual({ has_key: true });
+        expect(row?.after).toEqual({ has_key: true, key_check: 'completion' });
+      });
+    });
+
+    it('gives a provider with no key its first one, and stores nothing if sealing fails', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, {
+          ...baseInput('open', [entry('a')]),
+          sealKey: null,
+        });
+        await expect(
+          rotateProviderKey(store, {
+            providerId: p.id,
+            actor,
+            sealKey: () => {
+              throw new Error('seal failed');
+            },
+          }),
+        ).rejects.toThrow('seal failed');
+        expect((await readProvider(store, p.id))?.hasKey).toBe(false);
+        expect(await secretsOf(store)).toEqual([]);
+        await rotateProviderKey(store, {
+          providerId: p.id,
+          actor,
+          sealKey: () => sealedWith('first'),
+        });
+        expect((await readProvider(store, p.id))?.hasKey).toBe(true);
+        expect(await secretsOf(store)).toHaveLength(1);
+      });
+    });
+
+    it('soft-deletes: the key and the name go, the models and the audit stay, reviewers are flagged', async () => {
+      await withStore(async (store) => {
+        const p = await createProvider(store, baseInput('main', [entry('a')]));
+        const orgId = await instanceOrgId(store);
+        const scope = store.forOrg(orgId);
+        const [model] = await listProviderModels(store, p.id);
+        const reviewer = await scope
+          .insertInto('reviewers', { slug: 'r1', name: 'r1', role: 'correctness', built_in: false })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await scope
+          .insertInto('reviewer_versions', {
+            reviewer_id: reviewer.id,
+            version: 1,
+            prompt_hash: 'h',
+            model_role: 'reasoning',
+            provider_model_id: model?.id as string,
+            content_hash: 'c',
+            activated_at: new Date(),
+          })
+          .execute();
+
+        const result = await deleteProvider(store, { providerId: p.id, actor, requestId: 'r9' });
+        expect(result.affectedReviewers.map((r) => r.slug)).toEqual(['r1']);
+        expect(await readProvider(store, p.id)).toBeNull();
+        expect(await listProviders(store)).toEqual([]);
+        expect(await secretsOf(store)).toEqual([]);
+        expect(await readProviderKey(store, p.id)).toBeNull();
+        const kept = await scope
+          .selectFrom('provider_models')
+          .select('id')
+          .where('provider_id', '=', p.id)
+          .execute();
+        expect(kept).toHaveLength(1);
+        const stored = await scope
+          .selectFrom('providers')
+          .select(['status', 'deleted_at', 'secret_id'])
+          .where('id', '=', p.id)
+          .executeTakeFirst();
+        expect(stored?.status).toBe('disabled');
+        expect(stored?.deleted_at).toBeInstanceOf(Date);
+        expect(stored?.secret_id).toBeNull();
+        expect(
+          (
+            await scope
+              .selectFrom('reviewers')
+              .select('status')
+              .where('id', '=', reviewer.id)
+              .executeTakeFirst()
+          )?.status,
+        ).toBe('configuration_error');
+        expect(await audit(store, 'provider.added')).toHaveLength(1);
+        expect((await audit(store, 'provider.deleted'))[0]?.after).toEqual({
+          affected_reviewers: ['r1'],
+        });
+
+        // The name is free, and nothing changes a deleted provider.
+        await createProvider(store, baseInput('main', [entry('a')]));
+        await expect(renameProvider(store, { providerId: p.id, name: 'x', actor })).rejects.toThrow(
+          ProviderNotFoundError,
+        );
+        await expect(deleteProvider(store, { providerId: p.id, actor })).rejects.toThrow(
+          ProviderNotFoundError,
+        );
+      });
+    });
+
+    it('keeps a refusal in the audit log with only the facts it was given', async () => {
+      await withStore(async (store) => {
+        await recordProviderRefusal(store, {
+          action: 'provider.add_refused',
+          actor: { type: 'user', id: null },
+          after: { reason: 'instance_self', origin: 'http://127.0.0.1:3000' },
+          ip: '203.0.113.5',
+        });
+        const [row] = await audit(store, 'provider.add_refused');
+        expect(row).toMatchObject({ target_id: null, ip: '203.0.113.5' });
+        expect(row?.after).toEqual({ reason: 'instance_self', origin: 'http://127.0.0.1:3000' });
       });
     });
   });
