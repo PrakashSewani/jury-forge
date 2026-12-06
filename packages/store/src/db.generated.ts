@@ -126,6 +126,15 @@ export interface Installations {
   updated_at: Generated<Timestamp>;
 }
 
+export interface InstallationWriteGates {
+  blocked_until: Timestamp | null;
+  consecutive_limits: Generated<number>;
+  installation_id: string;
+  next_write_at: Generated<Timestamp>;
+  org_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface InstanceSettings {
   key: string;
   org_id: string;
@@ -466,6 +475,7 @@ export interface DB {
   coverage_manifests: CoverageManifests;
   finding_feedback: FindingFeedback;
   finding_fingerprints: FindingFingerprints;
+  installation_write_gates: InstallationWriteGates;
   installations: Installations;
   instance_settings: InstanceSettings;
   message_versions: MessageVersions;

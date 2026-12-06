@@ -197,6 +197,18 @@ finished steps are not run again, and no effect is duplicated.
    one. Writes are serialized per installation, at most one mutation per second, one review per
    turn (technical-approach §3.7).
 
+   *As built (WP 1-25, 2026-12-06):* `publish.github` has the serial key `install:<installation id>:writes`
+   (the queue's one-at-a-time rule makes an installation's jobs run in order across all workers).
+   `installation_write_gates` (migration 0014) holds, for each installation, when the next mutation may
+   go out and until when writes are held off. A slot is taken in one statement on the database's clock, so
+   forty simultaneous writers get forty different seconds. Reads pass through unpaced. A limit from GitHub
+   holds the installation off for the `Retry-After` it sent, else a minute, doubling on each repeat up to an
+   hour (`writeBackoffSeconds`, `domain`). A job that is limited is put back with `runAt` at that time and
+   does not sleep in a worker; after 20 put-backs it fails to the queue's own retry. A review carries our
+   id as a hidden marker; `publishReviewOnce` asks for it before posting, so a worker that posted and died
+   posts nothing on the retry (exit test: one review, one set of comments). The pipeline's publish step
+   (WP 1-31) supplies what is posted; the queue around it is built and tested here.
+
 ## Supersession and generation
 
 - Each session has a monotonically increasing `generation`. A push (`synchronize`) advances it and

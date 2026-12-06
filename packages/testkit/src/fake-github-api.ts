@@ -51,6 +51,8 @@ interface Thread {
 }
 
 export interface FakeRequest {
+  /** When the request arrived, in milliseconds. */
+  at: number;
   method: string;
   path: string;
   accept: string | undefined;
@@ -123,6 +125,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     }
     const accept = request.headers.accept;
     state.requests.push({
+      at: Date.now(),
       method,
       path: url.pathname + url.search,
       accept,

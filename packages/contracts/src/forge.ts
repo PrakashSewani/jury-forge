@@ -179,3 +179,17 @@ export interface ForgeAdapter {
   listReviewThreads(ref: PullRef): Promise<ReviewThread[]>;
   setThreadResolved(repo: ForgeRepo, threadId: string, resolved: boolean): Promise<void>;
 }
+
+/**
+ * The write gate of one installation (ADR-0024 section 7; WP 1-25): what keeps every worker to at
+ * most one mutation a second and holds writes off after GitHub limits the installation. The store
+ * implements it durably, so the rule holds across processes; the paced adapter only calls it.
+ */
+export interface WriteGate {
+  /** Takes the next write slot; resolves with the milliseconds to wait before using it (0 when free). */
+  reserve(): Promise<number>;
+  /** Records that GitHub limited the installation; resolves with the seconds writes are held off. */
+  limited(retryAfterSeconds: number | null): Promise<number>;
+  /** Records a write that went through, ending a run of limits. */
+  succeeded(): Promise<void>;
+}
