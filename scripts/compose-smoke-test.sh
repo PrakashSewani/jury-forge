@@ -7,7 +7,8 @@
 # 2. With PUBLIC_URL set and Caddy pointed at Pebble (Let's Encrypt's test ACME server; test-only,
 #    never shipped), the configured name gets a valid certificate, every other name is refused,
 #    another Host gets 421, and /readyz reports tls_issued. `/` is the sign-in page (WP 1-16b). A
-#    forged X-Forwarded-For is not believed, and the webhook route refuses before an App exists.
+#    forged X-Forwarded-For is not believed, the webhook route refuses before an App exists, and the
+#    owner's re-authentication and origin move refuse a request with no session (WP 1-16d).
 # 3. With compose.front.yaml (TLS ends in front; ADR-0036), Caddy publishes no port and serves plain
 #    HTTP, setup takes the `front` confirmation, /readyz reports tls_front_unverified, and the
 #    client address `app` sees is the one behind the trusted edge, not a forged one (WP 1-16c).
@@ -256,6 +257,18 @@ code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_
   "https://$origin_host/api/webhooks/github")
 test "$code" = 503 && grep -q '"code":"github_app_unset"' "$work/webhook.json" ||
   fail "the webhook route did not refuse before the App ($code: $(cat "$work/webhook.json"))"
+# The owner's re-authentication and origin move (WP 1-16d) refuse a request with no session: a
+# foreign or missing Origin is a CSRF refusal (403), the right Origin without a session is 401.
+for path in api/auth/reauth api/setup/origin/move; do
+  code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
+    -d 'origin=https://moved.jury-forge.test' -o /dev/null -w '%{http_code}' "https://$origin_host/$path")
+  test "$code" = 403 || fail "POST /$path without an Origin is not 403 ($code)"
+  code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
+    -H "Origin: https://$origin_host" -d 'origin=https://moved.jury-forge.test' \
+    -o /dev/null -w '%{http_code}' "https://$origin_host/$path")
+  test "$code" = 401 || fail "POST /$path without a session is not 401 ($code)"
+done
+curl -s "$setup_url/state" | grep -q '"origin_move":null' || fail 'the setup state has no origin_move: null'
 for path in readyz healthz metrics "api/internal/tls/allow?domain=$origin_host"; do
   code=$(curl -s -m 10 --cacert "$work/deploy/pebble-root.pem" --resolve "$origin_host:443:127.0.0.1" \
     -o /dev/null -w '%{http_code}' "https://$origin_host/$path")

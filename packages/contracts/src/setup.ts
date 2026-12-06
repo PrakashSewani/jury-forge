@@ -26,6 +26,19 @@ export const SetupOriginRequestSchema = z.object({
 });
 export type SetupOriginRequest = z.infer<typeof SetupOriginRequestSchema>;
 
+/**
+ * The owner's origin move after the App exists (ADR-0039; WP 1-16d). The signed-in session
+ * authenticates it (and the form's CSRF token, checked before this), so there is no setup token.
+ */
+export const OriginMoveRequestSchema = z.object({
+  origin: z.string({ error: 'is required' }).min(1, { error: 'is required' }).max(512, {
+    error: 'is too long',
+  }),
+  /** "I terminate TLS in front" (ADR-0036), asked again for the new origin. */
+  tls_front: flag.optional().default(false),
+});
+export type OriginMoveRequest = z.infer<typeof OriginMoveRequestSchema>;
+
 /** Stage 2, manifest flow: optionally an organization to own the App (else the user). */
 export const SetupManifestRequestSchema = z.object({
   token,

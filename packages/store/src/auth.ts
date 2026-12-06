@@ -165,6 +165,10 @@ export interface ActiveSession {
   sessionId: string;
   user: SessionUser;
   lastSeenAt: Date;
+  /** When this session last completed a fresh GitHub sign-in for a sensitive action (WP 1-16d). */
+  reauthenticatedAt: Date | null;
+  /** The database's clock when the session was looked up, to judge freshness on one clock. */
+  now: Date;
 }
 
 /**
@@ -180,6 +184,7 @@ export async function useSession(store: Store, hash: Buffer): Promise<ActiveSess
     .select([
       'user_sessions.id as session_id',
       'user_sessions.last_seen_at',
+      'user_sessions.reauthenticated_at',
       'user_sessions.idle_expires_at',
       'user_sessions.absolute_expires_at',
       'user_sessions.revoked_at',
@@ -210,7 +215,48 @@ export async function useSession(store: Store, hash: Buffer): Promise<ActiveSess
       .where('revoked_at', 'is', null)
       .execute();
   }
-  return { sessionId: row.session_id, user: toUser(row), lastSeenAt: row.last_seen_at };
+  return {
+    sessionId: row.session_id,
+    user: toUser(row),
+    lastSeenAt: row.last_seen_at,
+    reauthenticatedAt: row.reauthenticated_at,
+    now,
+  };
+}
+
+/**
+ * Marks a live session as just re-authenticated (the callback of a `reauth` intent) and audits it.
+ * Returns false when the session is gone (revoked, or not this user's): nothing is stamped.
+ */
+export async function stampReauth(
+  store: Store,
+  input: RequestContext & { sessionId: string; userId: string },
+): Promise<boolean> {
+  return store.transaction(async (tx) => {
+    const orgId = await instanceOrgId(tx);
+    const now = await databaseNow(tx);
+    const result = await tx.instance
+      .updateTable('user_sessions')
+      .set({ reauthenticated_at: now })
+      .where('id', '=', input.sessionId)
+      .where('user_id', '=', input.userId)
+      .where('revoked_at', 'is', null)
+      .where('idle_expires_at', '>', now)
+      .where('absolute_expires_at', '>', now)
+      .executeTakeFirst();
+    if (Number(result.numUpdatedRows) === 0) return false;
+    await appendAudit(tx.forOrg(orgId), {
+      actorType: 'user',
+      actorId: input.userId,
+      action: 'auth.reauthenticated',
+      targetType: 'user_session',
+      targetId: input.sessionId,
+      ip: input.ip ?? null,
+      requestId: input.requestId ?? null,
+      at: now,
+    });
+    return true;
+  });
 }
 
 export async function revokeSession(

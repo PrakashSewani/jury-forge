@@ -26,6 +26,8 @@ export interface OriginWrite {
   actor: { type: string; id?: string | null };
   ip?: string | null;
   requestId?: string | null;
+  /** The audit rows' time; defaults to the transaction's start. */
+  at?: Date | null;
 }
 
 export class OriginSettingError extends Error {
@@ -64,79 +66,86 @@ export async function readOriginSetting(store: Store): Promise<OriginSetting | n
 
 /** Writes the setting with a compare-and-set and audits the change. Returns the new version. */
 export async function writeOriginSetting(store: Store, write: OriginWrite): Promise<number> {
-  const value = encode(write.url, write.tlsMode);
-  return store.transaction(async (tx) => {
-    const orgId = await instanceOrgId(tx);
-    const scope = tx.forOrg(orgId);
-    const current = await scope
-      .selectFrom('instance_settings')
-      .select(['value', 'version'])
-      .where('key', '=', ORIGIN_SETTING_KEY)
-      .forUpdate()
-      .executeTakeFirst();
-    const currentVersion = current?.version ?? null;
-    if (currentVersion !== write.expectedVersion) {
-      throw new OriginConflictError(
-        `The origin setting is at version ${currentVersion}, not ${write.expectedVersion}.`,
-      );
-    }
-    const before = current === undefined ? null : decode(current.value);
-    let version: number;
-    if (current === undefined) {
-      try {
-        await scope
-          .insertInto('instance_settings', {
-            key: ORIGIN_SETTING_KEY,
-            value: JSON.stringify(value),
-          })
-          .execute();
-      } catch (error) {
-        // A concurrent first write won the primary key.
-        if (isUniqueViolation(error)) {
-          throw new OriginConflictError('The origin setting was created by another writer.');
-        }
-        throw error;
-      }
-      version = 1;
-    } else {
-      version = current.version + 1;
-      await scope
-        .update('instance_settings', {
-          value: JSON.stringify(value),
-          version,
-          updated_at: new Date(),
-        })
-        .where('key', '=', ORIGIN_SETTING_KEY)
-        .where('version', '=', current.version)
-        .execute();
-    }
+  return store.transaction((tx) => writeOriginIn(tx, write));
+}
 
-    const audit = {
-      actorType: write.actor.type,
-      actorId: write.actor.id ?? null,
-      targetType: 'instance_setting',
-      targetId: ORIGIN_SETTING_KEY,
-      ip: write.ip ?? null,
-      requestId: write.requestId ?? null,
-    };
-    if ((before?.url ?? null) !== write.url) {
-      await appendAudit(scope, {
-        ...audit,
-        action: before?.url == null ? 'origin.set' : 'origin.changed',
-        before: before?.url == null ? null : { url: before.url },
-        after: { url: write.url },
-      });
+/**
+ * @internal The compare-and-set and its audit rows inside the caller's transaction. A move
+ * (origin-move.ts) holds the instance lock around it and adds its own steps.
+ */
+export async function writeOriginIn(tx: Store, write: OriginWrite): Promise<number> {
+  const value = encode(write.url, write.tlsMode);
+  const orgId = await instanceOrgId(tx);
+  const scope = tx.forOrg(orgId);
+  const current = await scope
+    .selectFrom('instance_settings')
+    .select(['value', 'version'])
+    .where('key', '=', ORIGIN_SETTING_KEY)
+    .forUpdate()
+    .executeTakeFirst();
+  const currentVersion = current?.version ?? null;
+  if (currentVersion !== write.expectedVersion) {
+    throw new OriginConflictError(
+      `The origin setting is at version ${currentVersion}, not ${write.expectedVersion}.`,
+    );
+  }
+  const before = current === undefined ? null : decode(current.value);
+  let version: number;
+  if (current === undefined) {
+    try {
+      await scope
+        .insertInto('instance_settings', {
+          key: ORIGIN_SETTING_KEY,
+          value: JSON.stringify(value),
+        })
+        .execute();
+    } catch (error) {
+      // A concurrent first write won the primary key.
+      if (isUniqueViolation(error)) {
+        throw new OriginConflictError('The origin setting was created by another writer.');
+      }
+      throw error;
     }
-    if (before?.tlsMode !== write.tlsMode) {
-      await appendAudit(scope, {
-        ...audit,
-        action: 'origin.tls_mode_set',
-        before: before === null ? null : { tls_mode: before.tlsMode },
-        after: { tls_mode: write.tlsMode },
-      });
-    }
-    return version;
-  });
+    version = 1;
+  } else {
+    version = current.version + 1;
+    await scope
+      .update('instance_settings', {
+        value: JSON.stringify(value),
+        version,
+        updated_at: new Date(),
+      })
+      .where('key', '=', ORIGIN_SETTING_KEY)
+      .where('version', '=', current.version)
+      .execute();
+  }
+
+  const audit = {
+    actorType: write.actor.type,
+    actorId: write.actor.id ?? null,
+    targetType: 'instance_setting',
+    targetId: ORIGIN_SETTING_KEY,
+    ip: write.ip ?? null,
+    requestId: write.requestId ?? null,
+    at: write.at ?? null,
+  };
+  if ((before?.url ?? null) !== write.url) {
+    await appendAudit(scope, {
+      ...audit,
+      action: before?.url == null ? 'origin.set' : 'origin.changed',
+      before: before?.url == null ? null : { url: before.url },
+      after: { url: write.url },
+    });
+  }
+  if (before?.tlsMode !== write.tlsMode) {
+    await appendAudit(scope, {
+      ...audit,
+      action: 'origin.tls_mode_set',
+      before: before === null ? null : { tls_mode: before.tlsMode },
+      after: { tls_mode: write.tlsMode },
+    });
+  }
+  return version;
 }
 
 function encode(url: string | null, tlsMode: TlsMode): { url: string | null; tls_mode: TlsMode } {

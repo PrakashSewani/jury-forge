@@ -1,7 +1,8 @@
 // Pure decision logic: fingerprint, anchor, chair, risk, budget, policy, JCS. No I/O.
 // M1.1: canonical JSON (step input hashes) and the step retry policy (WP 1-11).
 // M1.2: the public origin, the TLS modes, and a token bucket (WP 1-14); the setup state machine
-// and the bootstrap-token pause (WP 1-15b); the GitHub App surface and manifest (WP 1-16a).
+// and the bootstrap-token pause (WP 1-15b); the GitHub App surface and manifest (WP 1-16a);
+// the origin move's cap, re-auth freshness, and URLs (WP 1-16d).
 export { CanonicalJsonError, canonicalJson } from './canonical-json.ts';
 export {
   APP_NAME_MAX,
@@ -31,6 +32,17 @@ export {
   TLS_MODES,
   type TlsMode,
 } from './origin.ts';
+export {
+  appSettingsUrl,
+  callbackUrl,
+  type MoveCapResult,
+  ORIGIN_MOVE_LIMIT,
+  ORIGIN_MOVE_WINDOW_MS,
+  originMoveCap,
+  REAUTH_MAX_AGE_MS,
+  reauthIsFresh,
+  webhookUrl,
+} from './origin-move.ts';
 export {
   decideFailure,
   type FailureDecision,

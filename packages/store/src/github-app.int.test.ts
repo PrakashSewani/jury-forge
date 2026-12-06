@@ -109,6 +109,7 @@ describe.runIf(runtime)('GitHub App record and setup intents (WP 1-16a)', () => 
         tokenId,
         pkceVerifier: null,
         claimant: null,
+        sessionId: null,
       });
       expect(await use('state-1')).toEqual({ ok: false, reason: 'used' });
       expect(await use('nope')).toEqual({ ok: false, reason: 'unknown' });

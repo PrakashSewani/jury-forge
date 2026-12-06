@@ -2,6 +2,7 @@
 // server's `Host` pinning applies to all of them (ADR-0021), so the cookies and redirects are only
 // ever for the stored origin. See auth-service.ts for the flow.
 
+import type { ActiveSession } from '@jury-forge/store';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   type AuthService,
@@ -22,19 +23,20 @@ export type AuthPort = Pick<
   | 'csrfForSession'
   | 'logout'
   | 'requireOwner'
+  | 'startReauth'
 >;
 
 /** `homeSetup` adds the owner's GitHub steps to `/` (WP 1-16c). */
 export function addAuthRoutes(
   app: FastifyInstance,
   auth: AuthPort,
-  homeSetup?: () => Promise<HomeSetup>,
+  homeSetup?: (session: ActiveSession) => Promise<HomeSetup>,
 ): void {
   app.get('/', async (request, reply) => {
     const token = readCookie(request, SESSION_COOKIE);
     const session = await auth.session(token);
     if (session === null || token === undefined) return html(reply).send(homePage(null));
-    const setup = homeSetup === undefined ? undefined : await homeSetup();
+    const setup = homeSetup === undefined ? undefined : await homeSetup(session);
     return html(reply).send(
       homePage({
         login: session.user.login,
@@ -65,7 +67,13 @@ export function addAuthRoutes(
   });
 
   app.get('/api/auth/github/callback', async (request, reply) => {
-    const result = await auth.callback(request.query, context(request));
+    const result = await auth.callback(request.query, {
+      ...context(request),
+      sessionToken: readCookie(request, SESSION_COOKIE),
+    });
+    if (result.kind === 'reauthenticated') {
+      return reply.header('cache-control', 'no-store').redirect('/', 303);
+    }
     if (result.kind === 'session') {
       return reply
         .header(
@@ -91,6 +99,17 @@ export function addAuthRoutes(
         csrf: result.csrf,
       }),
     );
+  });
+
+  // The owner confirms it is them with a fresh GitHub round trip (WP 1-16d); the callback above
+  // stamps the session. A browser form is sent on to GitHub; a client gets the URL.
+  app.post('/api/auth/reauth', async (request, reply) => {
+    const { authorize_url: url } = await auth.startReauth(readCookie(request, SESSION_COOKIE), {
+      body: request.body,
+      origin: request.headers.origin,
+    });
+    if (wantsHtml(request)) return reply.header('cache-control', 'no-store').redirect(url, 303);
+    return reply.header('cache-control', 'no-store').send({ authorize_url: url });
   });
 
   app.post('/api/auth/github/claim', async (request, reply) => {

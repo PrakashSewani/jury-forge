@@ -8,7 +8,8 @@
 // The calls are the manifest conversion and `GET /app` with the App JWT (WP 1-16a), and the OAuth
 // code exchange, `GET /user`, and `GET /user/installations` with the user's token (WP 1-16b). The
 // user's token is used for those calls and then dropped; it is never stored. WP 1-16c adds the
-// App's installations, its webhook deliveries and redelivery, and its hook config (App JWT).
+// App's installations, its webhook deliveries and redelivery, and its hook config (App JWT). WP 1-16d
+// adds `PATCH /app/hook/config`, which moves the webhook URL (ADR-0039).
 // WP 1-18 moves this under the general egress dispatcher; WP 1-24 adds Octokit behind the forge
 // adapter.
 
@@ -25,7 +26,7 @@ export interface GithubResponse {
 }
 
 export type GithubTransport = (input: {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH';
   url: string;
   headers: Record<string, string>;
   /** A JSON body, sent with `content-type: application/json`. */
@@ -513,4 +514,31 @@ export async function getHookConfig(transport: GithubTransport, jwt: string): Pr
           ? String(insecure)
           : null,
   };
+}
+
+/**
+ * Moves the App webhook's URL (`PATCH /app/hook/config`, App JWT; ADR-0039 §2). It sends the URL
+ * and nothing else: never the secret, and never `insecure_ssl`, so GitHub keeps verifying the
+ * certificate. GitHub answers with the new configuration; the URL in it must be the one sent.
+ */
+export async function setHookUrl(
+  transport: GithubTransport,
+  jwt: string,
+  url: string,
+): Promise<void> {
+  const response = await transport({
+    method: 'PATCH',
+    url: `${GITHUB_API}/app/hook/config`,
+    headers: { authorization: `Bearer ${jwt}` },
+    json: { url },
+  });
+  if (response.status !== 200) {
+    throw new GithubApiError(
+      response.status,
+      `GitHub refused to change the webhook URL (${response.status}).`,
+    );
+  }
+  if (text(record(response.body)['url']) !== url) {
+    throw new GithubApiError(502, 'GitHub did not apply the new webhook URL.');
+  }
 }

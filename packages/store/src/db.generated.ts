@@ -381,6 +381,7 @@ export interface SetupIntents {
   org_id: string;
   pkce_verifier: string | null;
   purpose: string;
+  session_id: string | null;
   state_hash: Buffer;
   used_at: Timestamp | null;
 }
@@ -421,6 +422,7 @@ export interface UserSessions {
   id: Generated<string>;
   idle_expires_at: Timestamp;
   last_seen_at: Generated<Timestamp>;
+  reauthenticated_at: Timestamp | null;
   revoked_at: Timestamp | null;
   token_hash: Buffer;
   user_id: string;

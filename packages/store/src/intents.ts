@@ -1,5 +1,5 @@
-// Single-use `state` values that travel through GitHub and back (migrations 0009 and 0010; WP 1-16a
-// and 1-16b). Only the SHA-256 of a state is stored. Each lives 10 minutes and is used once.
+// Single-use `state` values that travel through GitHub and back (migrations 0009, 0010, and 0011; WP 1-16a
+// to 1-16d). Only the SHA-256 of a state is stored. Each lives 10 minutes and is used once.
 //
 // | purpose               | bound to             | usable while                     |
 // | --------------------- | -------------------- | -------------------------------- |
@@ -7,6 +7,7 @@
 // | `owner_claim`         | the bootstrap token  | before the claim, token live     |
 // | `owner_claim_confirm` | the bootstrap token  | before the claim, token live     |
 // | `login`               | nothing              | after the claim                  |
+// | `reauth`              | the session that asked | after the claim (WP 1-16d)     |
 //
 // Using one locks the instance org row, so it is serialised with the claim and with token
 // rotation. A refusal of a known state is audited (`setup.intent_refused`); an unknown state is
@@ -18,7 +19,12 @@ import { instanceOrgId } from './origin.ts';
 import { databaseNow, lockInstance, type RequestContext, stateIn } from './setup.ts';
 import type { Store } from './store.ts';
 
-export type IntentPurpose = 'github_manifest' | 'owner_claim' | 'owner_claim_confirm' | 'login';
+export type IntentPurpose =
+  | 'github_manifest'
+  | 'owner_claim'
+  | 'owner_claim_confirm'
+  | 'login'
+  | 'reauth';
 export const SETUP_INTENT_TTL_MS = 10 * 60_000;
 
 /** The GitHub identity waiting for the operator's confirmation (Stage 3 step 2). */
@@ -36,8 +42,10 @@ export class IntentError extends Error {
 export interface NewIntent {
   purpose: IntentPurpose;
   stateHash: Buffer;
-  /** The bootstrap token's row; null exactly for `login`. */
+  /** The bootstrap token's row; null exactly for `login` and `reauth`. */
   tokenId: string | null;
+  /** The session that asked to re-authenticate; set exactly for `reauth`. */
+  sessionId?: string | null;
   ttlMs?: number;
   pkceVerifier?: string | null;
   claimant?: Claimant | null;
@@ -48,8 +56,11 @@ export async function createSetupIntent(
   input: NewIntent,
 ): Promise<{ intentId: string; expiresAt: Date }> {
   if (input.stateHash.length !== 32) throw new IntentError('A state hash is 32 bytes.');
-  if ((input.purpose === 'login') !== (input.tokenId === null)) {
-    throw new IntentError('Only a login intent has no bootstrap token.');
+  if ((input.purpose === 'login' || input.purpose === 'reauth') !== (input.tokenId === null)) {
+    throw new IntentError('Only a login or re-authentication intent has no bootstrap token.');
+  }
+  if ((input.purpose === 'reauth') !== ((input.sessionId ?? null) !== null)) {
+    throw new IntentError('A re-authentication intent carries the session that asked.');
   }
   if (input.purpose === 'owner_claim_confirm' && (input.claimant ?? null) === null) {
     throw new IntentError('A claim confirmation carries the claimant.');
@@ -67,6 +78,7 @@ export async function createSetupIntent(
       created_at: now,
       expires_at: expiresAt,
       pkce_verifier: input.pkceVerifier ?? null,
+      session_id: input.sessionId ?? null,
       claimant_github_id: claimant?.githubId ?? null,
       claimant_login: claimant?.login ?? null,
       claimant_name: claimant?.name ?? null,
@@ -86,6 +98,8 @@ export type ConsumeResult =
       tokenId: string | null;
       pkceVerifier: string | null;
       claimant: Claimant | null;
+      /** The session a `reauth` intent was made for. */
+      sessionId: string | null;
     }
   | { ok: false; reason: IntentRefusal };
 
@@ -158,6 +172,7 @@ export async function consumeSetupIntent(
       tokenId: intent.bootstrap_token_id,
       pkceVerifier: intent.pkce_verifier,
       claimant,
+      sessionId: intent.session_id,
     };
   });
 }

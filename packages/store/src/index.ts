@@ -3,7 +3,7 @@
 // repositories (WP 1-09), and the graphile-worker `JobQueue` adapter (WP 1-10).
 // M1.2: the readiness checks behind `/readyz` (WP 1-13); the stored origin (WP 1-14); the master-key probe (WP 1-15a);
 // the setup state and the bootstrap token (WP 1-15b); the GitHub App record and setup intents (WP 1-16a);
-// the owner claim and user sessions (WP 1-16b).
+// the owner claim and user sessions (WP 1-16b); re-authentication and the origin move (WP 1-16d).
 export {
   ARTEFACT_KINDS,
   ARTEFACT_MAX_BYTES,
@@ -25,6 +25,7 @@ export {
   SESSION_IDLE_MS,
   type SessionUser,
   signIn,
+  stampReauth,
   useSession,
 } from './auth.ts';
 export { DatabaseUrlError, type ReadFile, resolveDatabaseUrl } from './database-url.ts';
@@ -88,6 +89,17 @@ export {
   readOriginSetting,
   writeOriginSetting,
 } from './origin.ts';
+export {
+  auditHookUrl,
+  type HookUrlAudit,
+  moveOrigin,
+  type OriginMoveInput,
+  OriginMoveLimitError,
+  type OriginMoveResult,
+  type PendingOriginMove,
+  readOriginMoveTimes,
+  readPendingOriginMove,
+} from './origin-move.ts';
 export {
   FencedError,
   GraphileJobQueue,
