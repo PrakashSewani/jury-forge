@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-34 is written, which completes M1.5** (WP 1-33 merged in PR #46).
+- **Built:** the review's text and volume rules, the `publish` step, the recorder, and the `turn.run` job that runs all six steps.
+- **The exit:** a review request runs end to end against the fake GitHub and is idempotent on a retry; **a real review on a test repository is the owner's to run** (Q-058).
+- **Carried forward:** WP 1-35 to 1-39 read the hidden marker in each comment and the recorded `session_findings`; WP 1-44 is the labelled eval; WP 1-45 uses the `afterStep` hook.
+
 **Progress (2026-12-07): WP 1-33 is written** (WP 1-32 merged in PR #45).
 - **Built:** the grounding rules, the fingerprint, the merge, and the `ground` step with its suppression lookup.
 - **The exit:** property tests: fingerprints are stable under whitespace changes; evidence not in the diff is never grounded.

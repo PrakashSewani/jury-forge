@@ -151,6 +151,14 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The review could not read the reviewer’s answer.',
       remedy: 'Request the review again.',
     },
+    head_moved: {
+      what: 'The pull request changed while the review ran.',
+      remedy: 'Request the review again to review the new commits.',
+    },
+    publish_without_ground: {
+      what: 'The review could not read what it had found.',
+      remedy: 'Request the review again.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

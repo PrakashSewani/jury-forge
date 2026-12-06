@@ -14,6 +14,7 @@ import {
   GraphileJobQueue,
   instanceOrgId,
   type QueueLogLevel,
+  readOriginSetting,
 } from '@jury-forge/store';
 import type { Logger } from 'pino';
 import {
@@ -27,6 +28,7 @@ import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
+import { createModelGateway } from './model-gateway.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
 import { RECONCILER_CRON, RECONCILER_TASK, reconcileLabels } from './reconciler.ts';
 import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts';
@@ -34,6 +36,7 @@ import { startReview } from './review-start.ts';
 import { waitForSignal } from './shutdown.ts';
 import { STUCK_SWEEP_CRON, STUCK_SWEEP_TASK, sweepStuckTurns } from './stuck-sweep.ts';
 import { triggerListener } from './trigger-gate.ts';
+import { TURN_TASK, turnJobHandler, turnJobSpec } from './turn-job.ts';
 import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
 
 export interface RunningWorker {
@@ -107,7 +110,19 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
       forgeFor,
       onAdmitted: async (admitted) => {
         const orgId = await instanceOrgId(store);
-        const result = await startReview({ store, forgeFor }, orgId, admitted);
+        const result = await startReview(
+          {
+            store,
+            forgeFor,
+            // The turn's job is queued in the transaction that creates the turn.
+            enqueue: (tx, turn) =>
+              queue
+                .enqueueTx(tx, turnJobSpec(turn.orgId, turn.turnId, turn.sessionId))
+                .then(() => undefined),
+          },
+          orgId,
+          admitted,
+        );
         const what = `${admitted.intent.repo.fullName}#${admitted.intent.prNumber}`;
         if (result.outcome === 'turn')
           logger.info(`Review of ${what} routed: turn ${result.turnId}.`);
@@ -120,6 +135,25 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     () => instanceOrgId(store),
   );
   queue.onJob(INGEST_TASK, ingestJobHandler({ store, onIntent: listener, log }));
+  // The review itself: the six steps of a turn (WP 1-34).
+  queue.onJob(
+    TURN_TASK,
+    turnJobHandler({
+      store,
+      forgeFor,
+      gateway: createModelGateway({
+        store,
+        masterKey: env.masterKey,
+        proxyUrl,
+        ...(options.providerEgress === undefined ? {} : { egressFor: options.providerEgress }),
+      }),
+      sessionUrl: async (id) => {
+        const origin = (await readOriginSetting(store))?.url ?? null;
+        return origin === null ? null : `${origin.replace(/\/$/, '')}/sessions/${id}`;
+      },
+      log,
+    }),
+  );
 
   // Scheduled work (job-pipeline.md): the cron runs here, in every worker, and fires once across them.
   queue.schedule(RECONCILER_TASK, RECONCILER_CRON);

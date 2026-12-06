@@ -410,6 +410,23 @@ The policy decides, per repository/branch/severity:
 The pipeline produces a publish plan; the policy engine approves or modifies it. A prompt never
 decides whether to block a merge.
 
+*As built (WP 1-34, 2026-12-07):* the `publish` step (`packages/pipeline/src/publish/`, text and ranking in `domain`) posts **one comment review, never an approval**,
+for the head commit the review read. It first checks the pull request is still open and still at that commit (otherwise `head_moved` and nothing is posted).
+**The first line is coverage:** a partial review begins "Partial coverage: …", a whole review with none found begins "No issues found.", and a review with
+findings begins with their count; "no issues found" is never said of a partial review (a property test over every combination). **Volume (ADR-0033):** every
+standing finding is an inline comment up to a fixed ceiling of 50 that no setting raises; a repository's `review.max_inline_comments` can only lower it;
+what is over is ranked by severity weight times confidence and listed in the body, never dropped. Each comment carries the severity, title, body, the evidence as
+code in a fence longer than anything in it, a suggestion (offered as a GitHub suggestion only if it is a replacement block, shown as a diff otherwise), a
+provenance line, and a hidden marker `<!-- jury-forge-finding:<fingerprint> -->` as its last line. **Everything a model wrote is sanitised before it is posted
+under the App's name:** an `@` mention is broken so nobody is notified, `<!--` and `-->` are neutralised (so a model cannot forge a marker), a `<` before a
+letter is shown not rendered, control and bidirectional characters are removed, and lengths are capped; a summary holding a link or HTML is left out. The body
+also lists the files not reviewed, what was held back as already dismissed, the note when this pull request changes the repository's review rules, and the
+provenance (the reviewer, a short prompt hash, the session link). **It is idempotent:** the review carries `turn:<turn id>` and a retry that finds it already
+on the pull request posts nothing and records the same rows. **If the host refuses the inline comments** (a 422), the review is posted without them, every
+finding is in its body, and a line says why. A transient host failure retries the job; a refusal or a missing access ends the turn with the remedy. The
+findings, the fingerprints, and the turn's coverage manifest are then recorded in one transaction (`session_findings` with the host's comment id, `finding_fingerprints`,
+`coverage_manifests`, and one `review.recorded` audit row however many times it is retried).
+
 ## 12. Evaluation benchmark
 
 ### Dataset

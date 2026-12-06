@@ -294,6 +294,12 @@ is published, and a property test shows that evidence which is not in the diff i
 path, and anchored text, encoded as JSON so that two different tuples can never give one fingerprint (an earlier draft joined the parts with a NUL and a test
 found a collision).
 
+*As built (WP 1-34, T-01 and T-06):* **duplicate or stale publish** is closed three ways: the review carries the turn's id and is found again before any post (a worker lost
+right after posting posts nothing on the retry: tested); nothing is posted about a commit that is no longer the pull request's; and the rows recorded
+are one set however often it is retried, with one audit row. **What a model wrote is not posted raw:** mentions are broken, comment markers and HTML are
+neutralised, control and bidirectional characters are removed, links and images drop the finding, and the text is capped; a hidden marker the model forges in
+a comment, or inside its evidence, is not a marker. The review is a plain comment review: the product never approves or requests changes in the MVP.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

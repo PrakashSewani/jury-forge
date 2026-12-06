@@ -60,6 +60,7 @@ export {
   readSetupStartedAt,
   type WorkerPoolStatus,
 } from './diagnostics.ts';
+export { recordPublishedReview } from './findings.ts';
 export {
   type AppSecretKind,
   type CreateGithubApp,
