@@ -20,6 +20,7 @@
     "@jury-forge/contracts": "workspace:*",
     "@jury-forge/crypto": "workspace:*",
     "@jury-forge/domain": "workspace:*",
+    "@jury-forge/forge": "workspace:*",
     "@jury-forge/gateway": "workspace:*",
     "@jury-forge/pipeline": "workspace:*",
     "@jury-forge/store": "workspace:*",

@@ -1,0 +1,181 @@
+// The `ForgeAdapter` port (technical-approach §3.7; ADR-0024; WP 1-24): everything the review pipeline
+// needs from a code host, in the host's own words removed. GitHub is the first implementation
+// (`packages/forge`); GitLab, Gitea, and GitHub Enterprise are ports against the same contract suite.
+// Nothing here names GitHub: a pull request, its diff, a file at a commit, a check, a review with inline
+// comments, a comment, and a review thread that a person can resolve.
+//
+// Every call is on behalf of one installation, so a token is never shared across repositories of
+// another account. Failures are `ForgeError` with a stable code; a message never holds the host's text.
+
+export interface ForgeRepo {
+  /** The host's id of the installation acting (GitHub: the App installation id). */
+  installationId: number;
+  owner: string;
+  name: string;
+}
+
+export interface PullRef {
+  repo: ForgeRepo;
+  number: number;
+}
+
+export interface ForgeActor {
+  login: string;
+  /** `User`, `Bot`, or another account type. */
+  type: string;
+}
+
+export interface PullRequestInfo {
+  number: number;
+  title: string;
+  body: string | null;
+  state: 'open' | 'closed';
+  merged: boolean;
+  draft: boolean;
+  headSha: string;
+  baseSha: string;
+  headRef: string;
+  baseRef: string;
+  author: ForgeActor;
+  /** The head branch lives in another repository (a fork): untrusted code (ADR-0024). */
+  fromFork: boolean;
+  labels: string[];
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface FileAtCommit {
+  path: string;
+  /** The commit the file was read at. */
+  sha: string;
+  /** Bytes in the repository. */
+  size: number;
+  /** UTF-8 text; empty when `truncated`. */
+  content: string;
+  /** The file is larger than the cap and its text was not read. */
+  truncated: boolean;
+}
+
+export type CheckStatus = 'queued' | 'in_progress' | 'completed';
+export type CheckConclusion =
+  | 'success'
+  | 'failure'
+  | 'neutral'
+  | 'cancelled'
+  | 'timed_out'
+  | 'action_required';
+
+export interface CheckAction {
+  /** At most 20 characters of label and 20 of identifier (the host's limits). */
+  identifier: string;
+  label: string;
+  description: string;
+}
+
+export interface CheckRunInput {
+  name: string;
+  headSha: string;
+  status: CheckStatus;
+  /** Required when `completed`. */
+  conclusion?: CheckConclusion;
+  title: string;
+  summary: string;
+  text?: string;
+  actions?: readonly CheckAction[];
+  /** Our own id for this check, so a retry finds it instead of making another. */
+  externalId?: string;
+}
+
+export interface ReviewComment {
+  path: string;
+  /** The line in the new file (the right side of the diff). */
+  line: number;
+  /** For a comment on several lines: the first, with `line` the last. */
+  startLine?: number;
+  body: string;
+}
+
+export interface ReviewInput {
+  /** The commit the review is about: a comment on any other commit is refused by the host. */
+  headSha: string;
+  body: string;
+  comments: readonly ReviewComment[];
+  /** Our own id, written into the review so a retry finds it (`findReviewByExternalId`). */
+  externalId?: string;
+}
+
+export interface PublishedReview {
+  id: number;
+  url: string;
+  commentIds: number[];
+}
+
+export interface ThreadComment {
+  id: number;
+  author: ForgeActor;
+  body: string;
+  createdAt: string;
+}
+
+export interface ReviewThread {
+  /** The host's id for the thread (GitHub: a GraphQL node id). */
+  id: string;
+  isResolved: boolean;
+  isOutdated: boolean;
+  path: string | null;
+  line: number | null;
+  comments: ThreadComment[];
+}
+
+export type ForgeErrorCode =
+  | 'not_found'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'rate_limited'
+  | 'validation'
+  | 'conflict'
+  | 'too_large'
+  | 'unavailable';
+
+export class ForgeError extends Error {
+  override name = 'ForgeError';
+  readonly code: ForgeErrorCode;
+  readonly status: number | null;
+  /** How long the host asked callers to wait (`Retry-After`), in seconds. */
+  readonly retryAfterSeconds: number | null;
+  constructor(
+    code: ForgeErrorCode,
+    message: string,
+    options: { status?: number | null; retryAfterSeconds?: number | null } = {},
+  ) {
+    super(message);
+    this.code = code;
+    this.status = options.status ?? null;
+    this.retryAfterSeconds = options.retryAfterSeconds ?? null;
+  }
+}
+
+export interface ForgeAdapter {
+  getPullRequest(ref: PullRef): Promise<PullRequestInfo>;
+  /** The unified diff of the pull request at its head. */
+  getDiff(ref: PullRef): Promise<string>;
+  /** A file at a commit, or null when it does not exist there. */
+  getFile(
+    repo: ForgeRepo,
+    path: string,
+    sha: string,
+    maxBytes?: number,
+  ): Promise<FileAtCommit | null>;
+  createCheckRun(repo: ForgeRepo, input: CheckRunInput): Promise<{ id: number }>;
+  updateCheckRun(repo: ForgeRepo, id: number, input: Partial<CheckRunInput>): Promise<void>;
+  /** One review with its inline comments, as a plain comment review (never an approval). */
+  createReview(ref: PullRef, input: ReviewInput): Promise<PublishedReview>;
+  /** A review this instance published earlier with this `externalId`, or null. */
+  findReviewByExternalId(ref: PullRef, externalId: string): Promise<PublishedReview | null>;
+  createIssueComment(ref: PullRef, body: string): Promise<{ id: number }>;
+  updateIssueComment(repo: ForgeRepo, id: number, body: string): Promise<void>;
+  replyToReviewComment(ref: PullRef, inReplyTo: number, body: string): Promise<{ id: number }>;
+  listReviewThreads(ref: PullRef): Promise<ReviewThread[]>;
+  setThreadResolved(repo: ForgeRepo, threadId: string, resolved: boolean): Promise<void>;
+}

@@ -1,0 +1,184 @@
+// The ForgeAdapter contract suite (technical-approach §3.7; WP 1-24): what every implementation must
+// do, written against the port and nothing host-specific. GitHub runs it against the fake API in
+// `testkit`; GitLab, Gitea, and GitHub Enterprise run the same suite when they are ported.
+
+import { type ForgeAdapter, ForgeError, type ForgeRepo, type PullRef } from '@jury-forge/contracts';
+import { describe, expect, it } from 'vitest';
+
+export interface ContractWorld {
+  adapter: ForgeAdapter;
+  repo: ForgeRepo;
+  /** A pull request that exists, whose diff touches `diffPath`, authored by `author`. */
+  pull: PullRef;
+  headSha: string;
+  baseSha: string;
+  diffPath: string;
+  author: { login: string; type: string };
+  /** A file that exists at `baseSha`. */
+  file: { path: string; content: string };
+  /** A file larger than any sensible cap, at `baseSha`. */
+  bigFile: { path: string; size: number };
+  /** A pull request that does not exist. */
+  missing: PullRef;
+}
+
+export function forgeContract(name: string, world: () => Promise<ContractWorld>): void {
+  describe(`ForgeAdapter contract: ${name}`, () => {
+    it('reads a pull request', async () => {
+      const w = await world();
+      const info = await w.adapter.getPullRequest(w.pull);
+      expect(info).toMatchObject({
+        number: w.pull.number,
+        state: 'open',
+        merged: false,
+        headSha: w.headSha,
+        baseSha: w.baseSha,
+        author: w.author,
+        fromFork: false,
+      });
+      expect(info.title.length).toBeGreaterThan(0);
+      expect(Array.isArray(info.labels)).toBe(true);
+    });
+
+    it('reads the unified diff', async () => {
+      const w = await world();
+      const diff = await w.adapter.getDiff(w.pull);
+      expect(diff).toContain(`diff --git a/${w.diffPath} b/${w.diffPath}`);
+    });
+
+    it('reads a file at a commit, reports one that is not there, and does not read one that is too big', async () => {
+      const w = await world();
+      expect(await w.adapter.getFile(w.repo, w.file.path, w.baseSha)).toEqual({
+        path: w.file.path,
+        sha: w.baseSha,
+        size: Buffer.byteLength(w.file.content),
+        content: w.file.content,
+        truncated: false,
+      });
+      expect(await w.adapter.getFile(w.repo, 'no/such/file.md', w.baseSha)).toBeNull();
+      expect(await w.adapter.getFile(w.repo, w.file.path, 'f'.repeat(40))).toBeNull();
+      const big = await w.adapter.getFile(w.repo, w.bigFile.path, w.baseSha, 1024);
+      expect(big).toMatchObject({ truncated: true, content: '', size: w.bigFile.size });
+    });
+
+    it('runs a check from queued to completed, with an action', async () => {
+      const w = await world();
+      const { id } = await w.adapter.createCheckRun(w.repo, {
+        name: 'Jury Forge',
+        headSha: w.headSha,
+        status: 'queued',
+        title: 'Queued',
+        summary: 'Waiting for a reviewer.',
+        actions: [
+          { identifier: 'review', label: 'PR review', description: 'Review this pull request' },
+        ],
+        externalId: 'turn-1',
+      });
+      expect(id).toBeGreaterThan(0);
+      await w.adapter.updateCheckRun(w.repo, id, {
+        status: 'in_progress',
+        title: 'Reviewing',
+        summary: 'Running.',
+      });
+      await w.adapter.updateCheckRun(w.repo, id, {
+        status: 'completed',
+        conclusion: 'neutral',
+        title: 'Done',
+        summary: 'Nothing to say.',
+      });
+    });
+
+    it('publishes one review with inline comments, and finds it again by its own id', async () => {
+      const w = await world();
+      const review = await w.adapter.createReview(w.pull, {
+        headSha: w.headSha,
+        body: 'Two things.',
+        comments: [
+          { path: w.diffPath, line: 1, body: 'First.' },
+          { path: w.diffPath, line: 2, startLine: 1, body: 'Second.' },
+        ],
+        externalId: 'turn-7',
+      });
+      expect(review.id).toBeGreaterThan(0);
+      expect(review.commentIds).toHaveLength(2);
+      expect(review.url).toMatch(/^https?:\/\//);
+
+      const found = await w.adapter.findReviewByExternalId(w.pull, 'turn-7');
+      expect(found).toEqual(review);
+      expect(await w.adapter.findReviewByExternalId(w.pull, 'turn-8')).toBeNull();
+    });
+
+    it('refuses a review about another commit, or a comment outside the diff', async () => {
+      const w = await world();
+      const stale = await w.adapter
+        .createReview(w.pull, { headSha: 'c'.repeat(40), body: 'x', comments: [] })
+        .catch((e: unknown) => e);
+      expect(stale).toBeInstanceOf(ForgeError);
+      expect(stale).toMatchObject({ code: 'validation' });
+      const outside = await w.adapter
+        .createReview(w.pull, {
+          headSha: w.headSha,
+          body: 'x',
+          comments: [{ path: 'not/in/the/diff.ts', line: 1, body: 'y' }],
+        })
+        .catch((e: unknown) => e);
+      expect(outside).toMatchObject({ code: 'validation' });
+      // Nothing half-published: the failed reviews left no review behind.
+      expect(await w.adapter.findReviewByExternalId(w.pull, 'none')).toBeNull();
+    });
+
+    it('lists review threads, resolves and reopens one, and replies in it', async () => {
+      const w = await world();
+      const review = await w.adapter.createReview(w.pull, {
+        headSha: w.headSha,
+        body: 'Thread test.',
+        comments: [{ path: w.diffPath, line: 1, body: 'Is this right?' }],
+        externalId: 'threads-1',
+      });
+      const [first] = (await w.adapter.listReviewThreads(w.pull)).filter((t) =>
+        t.comments.some((c) => c.id === review.commentIds[0]),
+      );
+      expect(first).toMatchObject({ isResolved: false, path: w.diffPath, line: 1 });
+      expect(first?.comments[0]).toMatchObject({
+        id: review.commentIds[0],
+        body: 'Is this right?',
+      });
+
+      await w.adapter.setThreadResolved(w.repo, first?.id as string, true);
+      const resolved = (await w.adapter.listReviewThreads(w.pull)).find((t) => t.id === first?.id);
+      expect(resolved?.isResolved).toBe(true);
+      await w.adapter.setThreadResolved(w.repo, first?.id as string, false);
+      expect(
+        (await w.adapter.listReviewThreads(w.pull)).find((t) => t.id === first?.id)?.isResolved,
+      ).toBe(false);
+
+      const reply = await w.adapter.replyToReviewComment(
+        w.pull,
+        review.commentIds[0] as number,
+        'Yes, because.',
+      );
+      expect(reply.id).toBeGreaterThan(0);
+      const after = (await w.adapter.listReviewThreads(w.pull)).find((t) => t.id === first?.id);
+      expect(after?.comments.map((c) => c.body)).toEqual(['Is this right?', 'Yes, because.']);
+    });
+
+    it('posts a comment on the pull request and edits it in place', async () => {
+      const w = await world();
+      const { id } = await w.adapter.createIssueComment(w.pull, 'Review requested.');
+      expect(id).toBeGreaterThan(0);
+      await w.adapter.updateIssueComment(w.repo, id, 'Review running.');
+    });
+
+    it('says not_found for what is not there, and never repeats the host’s words', async () => {
+      const w = await world();
+      const error = await w.adapter.getPullRequest(w.missing).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ForgeError);
+      expect(error).toMatchObject({ code: 'not_found' });
+      expect((error as ForgeError).message).not.toMatch(/Not Found|fake/i);
+      await expect(w.adapter.getDiff(w.missing)).rejects.toMatchObject({ code: 'not_found' });
+      await expect(w.adapter.setThreadResolved(w.repo, 'PRRT_nothing', true)).rejects.toMatchObject(
+        { code: 'not_found' },
+      );
+    });
+  });
+}

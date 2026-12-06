@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-21 and 1-22 merged; WP 1-23 written; 1-24 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 merged; WP 1-24 written; 1-25 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,15 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/webhook-ingest` (WP 1-23); it lands in `dev` through its pull request.
+**Branch:** `feat/forge-adapter` (WP 1-24); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 24 of 51 work packages are done after this PR; 27 remain.**
+**Phase 1b: 25 of 51 work packages are done after this PR; 26 remain.**
 
-**Next action:** **WP 1-24, the forge adapter** (M1.4, size L): the `ForgeAdapter` port; the GitHub
-implementation (installation tokens, the diff, contents at a SHA, checks, reviews, comments, the thread
-GraphQL); spike S-D; a contract suite against fixtures. The write queue (1-25), the safety core (1-26),
-the router (1-26a), and the Check Run lifecycle (1-27) build on it.
+**Next action:** **WP 1-25, the write queue** (M1.4): `publish.github`, one queue per installation, at most
+one mutation a second, `Retry-After` and secondary-limit backoff, and `external_id` idempotency (a publish
+that crashed after posting must not post twice: the adapter's `findReviewByExternalId` is its tool). Then
+1-26 (the safety core), 1-26a (router, bindings, fallback), 1-27 (Check Run), 1-28 and 1-28a (crons).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +40,18 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-24 forge adapter)
+
+- **Built:** the `ForgeAdapter` port (`contracts`); `packages/forge`: the GitHub implementation on
+  `@octokit/core` (pull request, diff, a file at a commit, Check Runs, comment reviews with inline
+  comments found again by our own id, comments, review threads through GraphQL, resolve and reopen),
+  installation tokens (cached, deduplicated, retried once on a revoked token), and errors that carry a code
+  and never GitHub's words; `apps/server/src/forge.ts` (the instance's adapter: the App JWT from the sealed
+  key, every request through the egress rule); a fake GitHub API in `testkit`.
+- **Spike S-D:** contract-level only. It needs the owner's App and a test repository (Q-058).
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** technical-approach §3.7, Q-058, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-23 webhook ingest)
 
@@ -1186,6 +1198,22 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-24 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (251 modules, 0 violations), licences, 1072 unit
+  tests, and 239 integration tests (32 files).
+- The contract suite (9 tests, adapter-agnostic) and the GitHub tests (25) run against the fake API:
+  every operation, a review about another commit or a comment outside the diff refused with nothing
+  half-published, a review found again by its id past a hundred reviews, every thread across three pages,
+  token reuse until five minutes before expiry (one mint for twelve simultaneous calls), a revoked token
+  replaced and the call retried once, the status and header mapping to codes (rate limit with `Retry-After`
+  or the reset time), an unreachable host and an egress refusal, and no GitHub text or JWT in any error.
+  It found that a diff arrives as bytes unless GitHub's content type carries a charset: handled.
+- `forge.int.test.ts` (PostgreSQL 17): no adapter before the App; the JWT's issuer is the App id and it is
+  used only to mint; calls carry an installation token; an address the egress rule does not allow is refused.
+- **Not verified:** real GitHub (the fake and the adapter follow the same references: Q-058); the CI `image`
+  job for this PR.
 
 **WP 1-23 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 
