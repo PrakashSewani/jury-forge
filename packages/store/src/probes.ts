@@ -260,6 +260,8 @@ export interface ProbeModel {
   modelId: string;
   status: 'available' | 'removed';
   supportedEndpoints: string[];
+  /** Tokens, or null when neither the provider nor the registry says. */
+  contextWindow: number | null;
 }
 
 /** A catalog model by the provider's own id (the API's `:modelId`), for a live provider. */
@@ -272,7 +274,7 @@ export async function findModel(
   const row = await store
     .forOrg(orgId)
     .selectFrom('provider_models')
-    .select(['id', 'provider_id', 'model_id', 'status', 'supported_endpoints'])
+    .select(['id', 'provider_id', 'model_id', 'status', 'supported_endpoints', 'context_window'])
     .where('provider_id', '=', providerId)
     .where('model_id', '=', modelId)
     .executeTakeFirst();
@@ -283,6 +285,7 @@ export async function findModel(
     modelId: row.model_id,
     status: row.status as 'available' | 'removed',
     supportedEndpoints: row.supported_endpoints,
+    contextWindow: row.context_window,
   };
 }
 
@@ -292,7 +295,7 @@ export async function readProbeModel(store: Store, id: string): Promise<ProbeMod
   const row = await store
     .forOrg(orgId)
     .selectFrom('provider_models')
-    .select(['id', 'provider_id', 'model_id', 'status', 'supported_endpoints'])
+    .select(['id', 'provider_id', 'model_id', 'status', 'supported_endpoints', 'context_window'])
     .where('id', '=', id)
     .executeTakeFirst();
   if (row === undefined) return null;
@@ -302,6 +305,7 @@ export async function readProbeModel(store: Store, id: string): Promise<ProbeMod
     modelId: row.model_id,
     status: row.status as 'available' | 'removed',
     supportedEndpoints: row.supported_endpoints,
+    contextWindow: row.context_window,
   };
 }
 

@@ -26,6 +26,14 @@ export {
   WEBHOOK_PATH,
 } from './github-app.ts';
 export {
+  INPUT_CONTEXT_SHARE,
+  inputTokenCap,
+  MAX_INPUT_TOKENS_PER_CALL,
+  MAX_OUTPUT_TOKENS_PER_CALL,
+  outputTokenCap,
+  UNKNOWN_CONTEXT_INPUT_CAP,
+} from './model-caps.ts';
+export {
   hostOf,
   type Origin,
   type OriginRejection,

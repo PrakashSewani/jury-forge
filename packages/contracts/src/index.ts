@@ -18,6 +18,7 @@ export type {
   JobSpec,
   TenantJobPayload,
 } from './job-queue.ts';
+export type { ModelCallInput, ModelCallOutput, ModelGateway } from './model-gateway.ts';
 export {
   type AddProviderRequest,
   AddProviderRequestSchema,

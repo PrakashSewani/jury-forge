@@ -148,7 +148,7 @@ migrations), **v1.1**, or **v1.2**. Nothing is built ahead of its tier.
 
 | Table | Tier | Key fields | Notes |
 | ----- | ---- | ---------- | ----- |
-| `artefacts` | MVP | `id`, `org_id`, `kind` (`diff`/`provider_request`/`provider_response`/`webhook_payload`/`export`), `bytes` (`bytea`), `size`, `sha256`, `redacted`, `created_at`, `expires_at` | ≤ 2 MB each; the daily retention job deletes expired rows (technical-approach §3.2). Never logged, never a span attribute. |
+| `artefacts` | MVP | `id`, `org_id`, `kind` (`diff`/`provider_request`/`provider_response`/`webhook_payload`/`export`), `bytes` (`bytea`), `size`, `sha256`, `redacted`, `created_at`, `expires_at` | ≤ 2 MB each; the daily retention job deletes expired rows (technical-approach §3.2). Never logged, never a span attribute. *WP 1-20:* a model call writes a `provider_request` and a `provider_response` per HTTP call, failed calls included, kept 30 days (Q-046); the body only, never a header, so never a key. |
 | `budgets` | MVP | `id`, `org_id`, `scope_type` (`session`/`repo`/`installation`/`requester`), `scope_id` (text: an id, or a requester's GitHub login; null applies to every scope of the type), `period` (`turn`/`day`/`week`/`month`), `token_limit`, `cost_limit_micros`, `action` (`warn`/`block`), `created_at` | ADR-0024 §7 hard budgets fail closed; checked in `domain` before every model call. |
 | `usage_rollups` | MVP | `org_id`, `scope_type`, `scope_id` (text, as in `budgets`), `period_start`, `tokens`, `cost_micros`, `turns` | Materialised for the dashboard and the scorecard. |
 
