@@ -202,6 +202,10 @@ persisted result. Model access goes through our **provider gateway**, built on t
   schema (`output_config.format`, selected with `structuredOutputMode: outputFormat`), and plain text
   with the schema in the prompt. The `responses` endpoint has no adapter, so a model that answers only
   there cannot be probed or bound. Details: `provider-model-discovery.md`, "As built (WP 1-19a-1)".
+- *WP 1-20 (2026-12-06):* `complete()` is built (`gateway/src/complete/`, the `ModelGateway` port in
+  `contracts`, the instance wiring in `apps/server/src/model-gateway.ts`). It shares the probe's SDK call
+  (`gateway/src/structured.ts`), enforces the Q-031 caps and a per-provider limit, keeps the redacted
+  exchanges as artefacts, and throws `StepFailure`. See `provider-model-discovery.md`, "As built (WP 1-20)".
 - **Tool use in v1:** none for T0+ PR review (the context is pre-planned). Tool calling exists in
   the gateway for v1.1 branch review.
 - **Risk:** the `ai` SDK changes fast (major 7). Mitigation: the gateway exposes our own

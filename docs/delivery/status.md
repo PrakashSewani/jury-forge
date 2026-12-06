@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a-1 merged; WP 1-19a-2 written; WP 1-20 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-19a merged; WP 1-20 written; 1-21 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,15 +23,13 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/probe-api` (WP 1-19a-2, with the Claude Code repository configuration); it lands in
-`dev` through its pull request.
+**Branch:** `feat/gateway-complete` (WP 1-20); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-20, the gateway's `complete()`**, after 1-19a-2 merges: `ai` inside; the zod
-schema asked for in the mode the probe chose (`checkBindable` gives it); one repair attempt (prompt mode
-only); `finish=length` fails and is not repaired; a per-provider token bucket; the hard caps (4,000 output
-tokens a call, the input cap of Q-031); redacted request and response stored as artefacts. It builds on
-`probeModel`, `egressFetch`, and `attempt`/`judgeAttempt` of `gateway/src/probe/`. WP 1-21 (the stub
-provider) and 1-22 (secret redaction) are independent of it.
+**Next action:** **WP 1-21, the stub provider**, after 1-20 merges: a deterministic, scripted provider in
+`testkit` (the replies of `testkit/src/provider-replies.ts` are its seed) and `pnpm dev:stub`, so that the
+full pipeline runs offline: an OpenAI-compatible and a Messages server that answer a scripted sequence,
+including a failure, a length stop, and an injection. WP 1-22 (secret redaction) is independent and
+plugs into the gateway's `redact` hook. After them the M1.4 webhook and safety core begins (WP 1-23).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -40,6 +38,28 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-20 the gateway's `complete()`)
+
+- **Owner decisions:** none new (the owner approved proceeding with the recommended defaults); the
+  numeric defaults I chose are in Q-055.
+- **Built:**
+  - **`domain`:** `inputTokenCap` and `outputTokenCap` (Q-031), property-tested.
+  - **`gateway`:**
+    - `structured.ts` (the probe's SDK call, now shared and generic over the schema and prompts);
+    - `complete/`: `createGateway` and `complete()` (the probe's mode, one repair in the prompt mode only,
+      a length stop failing and not repaired, the caps, `ModelCallError` with a class and a code), the
+      per-provider `ProviderLimiter` (a token bucket and a ceiling on calls in flight), and `captureFetch`
+      (a redacted, capped copy of every request and response).
+  - **`contracts`:** the `ModelGateway` port. **`testkit`:** provider answers for both wire formats.
+  - **`apps/server` (`model-gateway.ts`):** resolves a provider-model id to its key, egress, and the mode
+    its probe chose (`provider_not_bindable` with the gate's reason otherwise), persists the exchanges as
+    30-day artefacts (failed calls too), and throws `StepFailure`.
+- **Not built:** the redaction ruleset (WP 1-22) and the step that calls the gateway (WP 1-32); the
+  gateway is exported and tested but no turn uses it yet.
+- **Verified:** see "Verified this session (2026-12-06)" below.
+- **Docs:** `provider-model-discovery.md` ("As built (WP 1-20)"), technical-approach §3.4, `data-model.md`
+  (artefacts), `security.md` T-03, Q-055, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-19a-2 probe API and binding gate)
 
@@ -1129,6 +1149,28 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-20 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (227 modules, 0 violations), licences, 914 unit
+  tests, and 213 integration tests (29 files).
+- `complete.test.ts` (51 tests) drives the real AI SDK and egress module against a server that replays
+  provider answers for **every provider kind and every mode** (OpenAI, OpenRouter, CommandCode on chat and
+  on messages, Anthropic, a local server; tool, schema, prompt): the value and usage, the path and the
+  credential header, the 4,000-token cap in the request, the key in no stored copy, and the egress closed.
+  It also covers a length stop (never repaired), 401, 429 with `Retry-After`, 400, and 5xx or 529 as codes
+  and classes; an answer that does not match the schema (no repair outside the prompt mode, one in it, then
+  give up); prose instead of a tool call; a fenced JSON answer; the input cap before any request; a
+  timeout and a cancel; the per-provider ceiling, a queue timeout, and the turn given back on failure;
+  the redaction hook and a cut copy; and the mapping to the runner's retry policy.
+- `limiter.test.ts` (13 tests): pacing on a virtual clock, the ceiling under load (never above it), a
+  timeout, a cancel, and a release counted once.
+- `model-gateway.int.test.ts` (8 tests, PostgreSQL 17): the mode and route follow the probe; every refusal
+  (never probed, an older SDK's probe, a disabled provider, a deprecated model, an unknown id, a wrong
+  master key) makes no request and keeps nothing; failed calls are kept; the input cap stops on the budget.
+- Deliberate breaks caught: repairing outside the prompt mode, and lifting the 4,000-token output cap.
+- **Not verified:** a real provider (the replies are written from API references, not recorded from a
+  live account); the compose smoke test with this branch (it runs in the CI `image` job).
 
 **WP 1-19a-2 locally (macOS, Node v26.13.0, Docker Engine 29.8.2 through OrbStack):**
 

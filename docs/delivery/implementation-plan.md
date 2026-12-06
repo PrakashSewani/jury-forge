@@ -629,6 +629,16 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-20 is written** (WP 1-19a-2 merged in PR #32).
+- **Built:** `domain` `model-caps.ts`; `gateway` `structured.ts` (the shared SDK call) and `complete/`
+  (`complete()`, `ProviderLimiter`, `captureFetch`, `ModelCallError`); the `ModelGateway` port in
+  `contracts`; provider answers in `testkit`; and `apps/server` `model-gateway.ts` (resolution through the
+  probe gate, artefacts, `StepFailure`).
+- **The exit:** contract tests for every provider kind and mode pass (answers written from the API
+  references, not live).
+- **Carried forward:** WP 1-22 supplies the `redact` hook; WP 1-32 is the first step to call the gateway;
+  Q-055 holds the numeric defaults.
+
 **Progress (2026-12-06): WP 1-19a-2 is written** (WP 1-19a-1 merged in PR #31).
 - **Built (1-19a-2):** `store` `probes.ts` (start, finish, sweep, reads, and the binding gate
   `checkBindable`); the `provider.probe` job in the `worker`; `ProbeService` and the probe routes; the

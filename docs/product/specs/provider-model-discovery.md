@@ -472,6 +472,46 @@ The probe's store, routes, worker job, and the binding gate over the engine of W
 - **Not built:** the re-probe after 3 consecutive structured-output failures in real turns (it needs
   turns, M1.5); the `responses` route; showing the gate in the model list (WP 1-41).
 
+## As built (WP 1-20, 2026-12-06): the gateway's `complete()`
+
+How a review calls a model. The pipeline sees only the `ModelGateway` port (`contracts`): a
+provider-model id, the prompts, and a schema in; a value already checked against the schema out. No
+provider, key, SDK, or wire format reaches it.
+
+- **The mode is the probe's.** The gateway looks for the first route the model offers (chat, then
+  messages) whose latest probe passed at the current probe and SDK versions, and calls it in the mode
+  that probe chose. A model with no such probe, a deprecated model, a disabled provider, or a key that
+  does not open is refused as `provider_not_bindable` (terminal), with the gate's reason in the message
+  and before any request. The gateway never falls back to a default mode.
+- **One call path.** The same SDK call as the probe (`gateway/src/structured.ts`): a forced tool, a
+  native schema, or the schema in the prompt; the answer is checked against the caller's strict zod schema
+  (an unknown key fails). One repair, in the prompt mode only, which shows the model its own reply and
+  what was wrong with it; `finish=length` fails and is never repaired.
+- **Hard caps.** Output is at most 4,000 tokens whatever is asked. Input over the cap (the smaller of 70 %
+  of the model's window and 100,000 tokens; 32,000 when the window is unknown) fails as `over_input_cap`,
+  a `budget` failure, before any request: the turn ends `budget_stopped`, and the prompt is never trimmed
+  silently. A call is cut off at 120 s.
+- **A per-provider limit** shared by every turn in the process: a token bucket (60 requests a minute, a
+  burst of 10) and 4 calls in flight. A call that waits more than 60 s fails as `queue_timeout`
+  (transient). The numbers are code constants, open to the owner (Q-055).
+- **Failures are `StepFailure`s** with `reason` `provider_<code>`, so the runner's retry policy applies as
+  it is: `rate_limited` (with the provider's `Retry-After` in seconds when it sent one),
+  `provider_unavailable`, `timeout`, and `queue_timeout` are transient; `auth_failed`, `provider_rejected`,
+  `finish_length`, `invalid_output`, `no_output`, and `egress_refused` are terminal; `over_input_cap` is a
+  budget stop. The message never holds a provider's text.
+- **The record.** Every HTTP call's request and response body is kept as an artefact (`provider_request`
+  and `provider_response`, 30 days, then the daily retention job deletes them), failed calls included, and
+  the ids come back with the result (`artefactIds`). Headers are never captured, so the key (a header) is in
+  no artefact. A redaction hook runs over the copy before it is kept and flags it `redacted` (WP 1-22
+  supplies the real one; until then the copy is flagged unredacted). A copy is cut at 900,000 characters
+  and marked.
+- **Contract tests** replay provider answers for every kind (OpenAI, OpenRouter, CommandCode on chat and
+  on messages, Anthropic, and a local server) in every mode. The answers are written from the providers'
+  API references, with their usual extra fields, **not recorded from a live account**: no key was used.
+  A live smoke test per kind is the nightly job of technical-approach §18.
+- **Not built:** the redaction ruleset (WP 1-22), the juror step that calls it (WP 1-32), and the
+  per-instance settings for the numbers above.
+
 ## Metrics
 
 - Provider add success rate on the first attempt, by kind, and the error codes of failures.

@@ -126,6 +126,11 @@ a run sends the key in the auth header. (The PoC's F-004.)
   time, and is capped by a token budget enforced in code. It sends only built-in synthetic cases, runs in
   the `worker` through the same egress rule as a refresh, and stores codes and numbers only. A probe
   that was started, refused, or finished is audited.
+- *As built (WP 1-20):* a review's model call goes through one gateway: the key is opened for the call and
+  never held by a step; a model without a passing probe is refused before any request; output is capped at
+  4,000 tokens and input at the model's cap, with a turn stopped on its budget rather than the prompt
+  trimmed; each provider has a limit on calls; and the request and response bodies are kept redacted as
+  30-day artefacts, with no header and so no key in them.
 - In multi-user mode, credential use is a scoped permission.
 
 ### T-04 SSRF
