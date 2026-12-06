@@ -45,7 +45,7 @@ tar -xzf jury-forge-vX.Y.Z.tar.gz && cd jury-forge-vX.Y.Z
 # 2. Generate .env and secret files (0600, refuses to overwrite, prints fingerprints only)
 jury-forge init
 #    Optional: pre-seed the origin for the setup wizard (does not freeze it).
-#    jury-forge init --origin-hint jury.example.com
+#    jury-forge init --origin-hint jury.example.com   (not built: the server has no hint to read)
 #    Optional: freeze the origin now (pre-provisioned installs only; equivalent to PUBLIC_URL).
 #    jury-forge init --freeze-origin jury.example.com
 $EDITOR .env                 # usually nothing to change; set PUBLIC_URL only to freeze the origin
@@ -246,7 +246,16 @@ A restore drill is part of the release checklist, not a documentation aspiration
 
 ### `jury-forge doctor`
 
-Checks (technical-approach §3.12, first-run-setup acceptance criterion 2):
+Checks (technical-approach §3.12, first-run-setup acceptance criterion 2). *As built (WP 1-17a):*
+the host script runs the host-visible checks and prints `FAIL`, `warn`, or `ok` with a `fix:` line
+for each, and exits 1 on any failure: Docker 24+ and Compose v2; `.env` and `PUBLIC_URL` (HTTPS, a
+name, no port, no path, no IP); each secret file's mode (not group- or world-readable) and owner uid;
+the master key file's form (32 bytes of base64, not a sample value); the four services running; the
+loopback setup listener and the setup state (origin state, a pending `origin_move`); `api.github.com`
+and `github.com` from the host; clock skew against GitHub (over 60 s warns); and disk (90% warns).
+Run as a user that cannot read `./secrets`, it warns and says to use `sudo`. The items below that
+need the database, the master key, or the stack's own egress (migrations, queue, key probe, App auth,
+`insecure_ssl`, proxy trust) are `main.js doctor` in the image (WP 1-17b).
 
 - config validity and weak or group/world-readable secret files;
 - origin set, HTTPS, and matching the request `Host`; untrusted proxy headers;

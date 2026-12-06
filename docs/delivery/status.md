@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-16d written)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 in progress (WP 1-17a written)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -18,20 +18,36 @@ one phase `in progress` and exactly one next action.
 ## Current handoff
 
 **Phase:** 1b, milestone **M1.2 (install and setup)**. **M1.1 is complete:** WP 1-08 to 1-11 are
-merged with green CI (PRs #13–#16). WP 1-12 to 1-16c are merged (PRs #17–#24; 1-16c is merge
-`0a9f43f`). WP 1-16d (re-authentication and the origin move, ADR-0039) is written (below).
+merged with green CI (PRs #13–#16). WP 1-12 to 1-16d are merged (PRs #17–#25; 1-16d is merge
+`afd95dd`). WP 1-17 is two PRs (owner); 1-17a, the host CLI, is written (below).
 
-**Branch:** `feat/origin-move` (WP 1-16d); it lands in `dev` through its pull request.
+**Branch:** `feat/cli-v0` (WP 1-17a); it lands in `dev` through its pull request.
 
-**Next action:** **WP 1-17, CLI v0**, after 1-16d merges: bash `jury-forge` with `install`, `setup
-domain`, `setup token`, and `doctor` (database, migrations, queue, App auth, clock, disk, key).
-`doctor` also re-checks `insecure_ssl` (ADR-0036 §4) and reports the origin, the TLS mode, the
-`ask` refusals, and an `origin_move` still waiting for its sign-in. `jury-forge init` replaces
-`init-secrets.sh`.
+**Next action:** **WP 1-17b**, after 1-17a merges: `main.js doctor` in the image: database,
+migrations at head, queue lag, worker pools, the master key probe, App auth, `insecure_ssl`, the
+origin and `ask` refusals, the frozen-origin DNS check, the stack's own egress, and setup left
+incomplete for 7 days. The host script runs it through `docker compose` and prints both together;
+the exit test is "`doctor` catches seeded faults" for these.
 
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-17a host CLI)
+
+- **Owner decisions (2026-12-06):** a bash wrapper on the host with the in-stack checks as
+  `main.js doctor` in the image; two PRs; the command is `init` (the plan row said `install`).
+- **Built:** `deploy/jury-forge`, one portable bash script:
+  - `init [--freeze-origin <host>]` (replaces `init-secrets.sh`, deleted);
+  - `setup token` (the image's rotation, run inside `app`);
+  - `setup domain <host> [--front]` (the loopback origin API; the token is read from the terminal or
+    stdin and sent in a request body, never an argument);
+  - `doctor`: the host-visible checks of `operations.md` §7, each with a remedy; exit 1 on a failure.
+- **Not built:** `init --origin-hint` (the server has no hint to read); the in-image checks (1-17b);
+  `setup disable` and `create-admin --recover`.
+- **Verified:** see "Verified this session (2026-12-06)" below; not yet CI.
+- **Docs:** `deployment.md` §3 (the bundle as built), `operations.md` §7 (`doctor` as built), the
+  deploy README, `.env.example`, `compose.yaml` comments, and the plan.
 
 ### Landed this session (2026-12-06, WP 1-16d re-authentication and the origin move)
 
@@ -969,6 +985,20 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-17a locally (macOS, Node v26.13.0, bash 3.2, Docker Engine 29.8.2 through OrbStack):**
+
+- `jury-forge` ran against this machine's real Docker and GitHub: `doctor` printed the Docker and
+  Compose versions, the clock (within 4 s of GitHub), and disk, and failed on the missing secrets and
+  stopped stack, as it should.
+- `scripts/jury-forge-cli.test.ts`: 40 tests under real bash with `docker`, `curl`, `id`, and
+  `chown` stubbed. They cover `init`, `setup token`, `setup domain`, 14 seeded `doctor` faults and
+  3 warnings, and usage.
+- `bash -n scripts/compose-smoke-test.sh` passes. The smoke test's new lines (`jury-forge init`, its
+  refusal to overwrite, and `jury-forge doctor` on the healthy stack) are **not yet run**: they run
+  in the CI `image` job.
+- **Not verified:** the script on Linux (the target) with real `sudo` and `chown`, and the new smoke
+  lines, until CI; bash 3.2 is the only bash tried locally.
 
 **WP 1-16d locally (macOS, Node v26.13.0 against the repository's Node 24 pin, pnpm 12.4.2, Docker
 Engine 29.8.2 through OrbStack):**

@@ -547,6 +547,46 @@ written.**
   - **Later:** changing only the TLS mode, a retention job for `reauth` intents with the other
     setup intents, and re-auth for credential changes (M1.3).
 
+**Progress (2026-12-06): WP 1-16d is merged (PR #25, merge `afd95dd`); WP 1-17 is two PRs (owner),
+and 1-17a is written.**
+- **Owner decisions (2026-12-06):**
+  - **a bash wrapper on the host, and the checks that need the database, the key, or GitHub from
+    inside the stack in the image** (`main.js doctor`), because Postgres is not published and the
+    image is distroless, so a host script cannot open the key probe or call GitHub with the App JWT;
+  - two PRs: 1-17a, the host script; 1-17b, `main.js doctor` and its seeded-fault tests;
+  - the command is `init`, as the spec and ADR-0020 say; the plan row's `install` was read as
+    `init`.
+- **Built (1-17a):** `deploy/jury-forge`, one portable bash script (Linux and macOS):
+  - `init [--freeze-origin <host>]`: replaces `init-secrets.sh` (deleted). It writes `.env` for the
+    person who ran `sudo`, and the three secret files with their container owners. `--origin-hint`
+    is not built: the server has no hint to read;
+  - `setup token`: runs the image's rotation inside `app`;
+  - `setup domain <host> [--front]`: the loopback `POST /setup/api/origin`, with the token read
+    from the terminal or stdin and sent in the body, never an argument;
+  - `doctor`: the host-visible checks of `operations.md` §7, each with a remedy, exit 1 on any
+    failure.
+- **The exit so far:**
+  - 40 tests (`scripts/jury-forge-cli.test.ts`) run the real script under bash with `docker`,
+    `curl`, `id`, and `chown` stubbed: `init` (modes, owners, no values printed, no overwrite, no
+    non-root, each bad `--freeze-origin`), `setup domain` (body, `--front`, refusal, bad token or
+    host, listener down, token in no argument), and 14 seeded `doctor` faults (Docker absent or old,
+    Compose v1, group-readable, sample, and short master keys, a missing secret, no secrets,
+    `PUBLIC_URL` not HTTPS or with a port, a stopped service, the setup listener down, GitHub
+    unreachable), plus warnings for a pending certificate, clock skew, and an unconfirmed origin
+    move;
+  - the smoke test now runs `jury-forge init` (and its refusal to overwrite) and `jury-forge doctor`
+    on the healthy stack.
+
+  **Not yet:** the in-image checks (1-17b), and the smoke test's new lines in CI.
+- **Carried forward:**
+  - **1-17b:** `main.js doctor`: database, migrations at head, queue lag, worker pools, the master
+    key probe, App auth, `insecure_ssl`, the origin and `ask` refusals, the frozen-origin DNS check,
+    the stack's own egress, and setup abandoned 7 days; the host script runs it through
+    `docker compose` and prints both together. `setup disable` and `create-admin --recover` are
+    still not built.
+  - **Later:** `jury-forge verify`, `upgrade`, `backup`/`restore`, and `doctor --bundle` (WP 4-xx);
+    rootless and user-namespace Docker in `init`.
+
 ### M1.3 — Providers and egress
 
 | WP | Title | Size | Contents | Done when |
