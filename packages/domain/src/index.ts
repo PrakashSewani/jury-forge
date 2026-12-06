@@ -21,7 +21,9 @@ export {
   REVIEW_ACTION_LABEL,
 } from './check-run.ts';
 export { type FilePatch, type FileStatus, splitDiff } from './diff.ts';
+export { type Hunk, type NewLine, newSideHunks } from './diff-lines.ts';
 export { changedPathsOfDiff } from './diff-paths.ts';
+export { anchorHash, fingerprint, normaliseLine, normalisePath } from './fingerprint.ts';
 export {
   APP_NAME_MAX,
   type AppManifest,
@@ -41,6 +43,21 @@ export {
   surfaceMatches,
   WEBHOOK_PATH,
 } from './github-app.ts';
+export {
+  ANCHOR_CONTEXT_LINES,
+  type GroundDrop,
+  type Grounded,
+  type GroundFile,
+  type GroundResult,
+  groundFileOf,
+  groundFinding,
+  hasForbiddenContent,
+  MAX_SUGGESTION_LINES,
+  MIN_EVIDENCE_CHARS,
+  mergeByFingerprint,
+  type Proposed,
+  suggestionApplies,
+} from './ground.ts';
 export {
   CONFIG_PATHS,
   estimateTokens,

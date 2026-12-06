@@ -99,6 +99,20 @@ Every finding is checked against the reviewed SHA:
 
 Findings that fail are dropped. Code does not judge whether a claim is right; that is `verify`.
 
+*As built (WP 1-33, 2026-12-07):* the `ground` step (`packages/pipeline/src/ground/`, rules in `domain`) checks every proposed finding against the **stored diff**,
+not the host: a comment can only land on a line the diff shows on the new side (an added or a context line inside a hunk), so those lines are exactly
+what is checked. Each finding is **dropped with a reason** unless: its file is one the plan had the reviewer read (`file_not_reviewed`); its evidence
+is at least six characters once whitespace is collapsed (`evidence_too_short`); its title and body hold no link, image, or HTML (`forbidden_content`);
+and its evidence, whitespace-normalised and allowed to span lines within one hunk, occurs in the file's diff (`evidence_not_found` when the line is
+in the diff but the evidence is not; `line_not_in_diff` when neither is). **A finding whose evidence is found but not on the line named is moved to
+where the evidence is, and records `relocated_from`;** a range that crosses a hunk is cut to one line (`range_trimmed`). A suggestion is kept only if it is
+a replacement block of at most 60 lines with no code fence, or a unified diff whose removed and context lines match the new file's lines the diff shows (a
+dry run in memory); otherwise the suggestion is dropped and the finding stands (`suggestion_dropped`). Each surviving finding gets its identity from code:
+`fingerprint = sha256(JSON[repository id, category, normalised path, anchor hash])` where the anchor hash is the hash of the whitespace-normalised text of
+the anchored lines plus two lines of context each side, blank lines ignored. The line number, the title, the severity, and the confidence are not in it, so a finding survives
+lines moving and rewording. Findings with one fingerprint are merged to the most severe (then the most confident, then the earliest); a fingerprint that
+this pull request's session already dismissed, or that someone marked `wrong`, is held back and listed as `suppressed`.
+
 ### `verify` (v1, reasoning model, non-voting)
 
 One call per review. For each grounded candidate the verifier answers `confirmed | unconfirmed |

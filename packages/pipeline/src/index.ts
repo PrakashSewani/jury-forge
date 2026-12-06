@@ -8,6 +8,7 @@ export {
   type FetchTarget,
 } from './fetch/fetch-step.ts';
 export { CONFIG_MAX_BYTES, type ConfigResult, parseRepoConfig } from './fetch/repo-config.ts';
+export { createGroundStep, GROUND_STEP, type GroundStepDeps } from './ground/ground-step.ts';
 export {
   createJurorStep,
   JUROR_MAX_OUTPUT_TOKENS,

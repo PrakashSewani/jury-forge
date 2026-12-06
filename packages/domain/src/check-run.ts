@@ -147,6 +147,10 @@ export function failureText(reason: string): { what: string; remedy: string } {
       what: 'The review request no longer matched what was planned.',
       remedy: 'Request the review again.',
     },
+    ground_without_juror: {
+      what: 'The review could not read the reviewer’s answer.',
+      remedy: 'Request the review again.',
+    },
     stuck: {
       what: 'The review stopped responding.',
       remedy: 'Request the review again.',

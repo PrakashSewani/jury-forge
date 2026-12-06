@@ -288,6 +288,12 @@ applies (a test puts a GitHub token in a diff and checks the provider's request 
 refuses to send a prompt that differs from the one planned. A rate limit is a transient failure and a refused key a terminal one, neither carrying the
 provider's text or the key.
 
+*As built (WP 1-33, T-01):* a finding is not trusted because a model wrote it. It is posted only if code finds its evidence in the diff at a line a comment can
+land on, in a file the reviewer was shown; an invented quote, a made-up file, a line outside the diff, a link, an image, or HTML is dropped before anything
+is published, and a property test shows that evidence which is not in the diff is never grounded. Identity is assigned by code from the repository, category,
+path, and anchored text, encoded as JSON so that two different tuples can never give one fingerprint (an earlier draft joined the parts with a NUL and a test
+found a collision).
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

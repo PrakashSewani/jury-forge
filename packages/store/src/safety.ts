@@ -116,3 +116,41 @@ export async function recordBudgetStop(store: Store, stop: BudgetStop): Promise<
     return turn.id;
   });
 }
+
+/**
+ * The fingerprints, among those given, that this pull request's session already has a verdict on: a finding
+ * with the fingerprint was `dismissed` (the human said it is wrong or will not be fixed), or someone marked one
+ * `wrong`. Such a finding is not posted again; the receipt lists it as suppressed (ADR-0024 section 4).
+ */
+export async function suppressedFingerprints(
+  store: Store,
+  orgId: string,
+  sessionId: string,
+  fingerprints: readonly string[],
+): Promise<Map<string, 'dismissed' | 'wrong'>> {
+  const out = new Map<string, 'dismissed' | 'wrong'>();
+  if (fingerprints.length === 0) return out;
+  const scope = store.forOrg(orgId);
+  const dismissed = await scope
+    .selectFrom('session_findings')
+    .select('fingerprint')
+    .where('session_id', '=', sessionId)
+    .where('fingerprint', 'in', [...fingerprints])
+    .where('status', '=', 'dismissed')
+    .execute();
+  for (const row of dismissed) out.set(row.fingerprint, 'dismissed');
+  const wrong = await scope
+    .selectFrom('finding_feedback')
+    .innerJoin('session_findings', (join) =>
+      join
+        .onRef('session_findings.id', '=', 'finding_feedback.finding_id')
+        .onRef('session_findings.org_id', '=', 'finding_feedback.org_id'),
+    )
+    .select('session_findings.fingerprint as fingerprint')
+    .where('session_findings.session_id', '=', sessionId)
+    .where('session_findings.fingerprint', 'in', [...fingerprints])
+    .where('finding_feedback.verdict', '=', 'wrong')
+    .execute();
+  for (const row of wrong) if (!out.has(row.fingerprint)) out.set(row.fingerprint, 'wrong');
+  return out;
+}

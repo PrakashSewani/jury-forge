@@ -11,7 +11,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from './migrations.ts';
 import { instanceOrgId } from './origin.ts';
-import { readBudgetCounts, recordBudgetStop } from './safety.ts';
+import { readBudgetCounts, recordBudgetStop, suppressedFingerprints } from './safety.ts';
 import { createStore, type Store } from './store.ts';
 
 const runtime = await requireContainerRuntime();
@@ -286,6 +286,111 @@ describe.runIf(runtime)('budget counts and stops (WP 1-26)', () => {
       await expect(
         readBudgetCounts(w.store, query(w, { sessionId: '00000000-0000-7000-8000-000000000000' })),
       ).rejects.toThrow();
+    } finally {
+      await w.store.destroy();
+    }
+  });
+
+  it('says which fingerprints this pull request already has a verdict on: dismissed, or marked wrong', async () => {
+    const w = await fresh();
+    try {
+      const scope = w.store.forOrg(w.orgId);
+      const reviewer = await scope
+        .insertInto('reviewers', { slug: 'c', name: 'C', role: 'correctness' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const version = await scope
+        .insertInto('reviewer_versions', {
+          reviewer_id: reviewer.id,
+          version: 1,
+          prompt_hash: 'h',
+          model_role: 'reasoning',
+          content_hash: 'c',
+          activated_at: new Date(),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const turn = await scope
+        .insertInto('session_turns', {
+          session_id: w.sessionId,
+          generation: 0,
+          trigger: 'label',
+          status: 'completed',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const otherTurn = await scope
+        .insertInto('session_turns', {
+          session_id: w.otherSessionId,
+          generation: 0,
+          trigger: 'label',
+          status: 'completed',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const finding = async (
+        sessionId: string,
+        turnId: string,
+        fingerprint: string,
+        status: string,
+      ) =>
+        (
+          await scope
+            .insertInto('session_findings', {
+              session_id: sessionId,
+              turn_id: turnId,
+              reviewer_version_id: version.id,
+              fingerprint,
+              category: 'correctness',
+              severity: 'high',
+              file: 'a.ts',
+              line: 1,
+              status,
+            } as never)
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id;
+      await finding(w.sessionId, turn.id, 'fp-dismissed', 'dismissed');
+      await finding(w.sessionId, turn.id, 'fp-open', 'open');
+      await finding(w.sessionId, turn.id, 'fp-resolved', 'resolved');
+      const wrongId = await finding(w.sessionId, turn.id, 'fp-wrong', 'open');
+      await scope
+        .insertInto('finding_feedback', {
+          finding_id: wrongId,
+          author_login: 'maintainer',
+          source: 'button',
+          verdict: 'wrong',
+        })
+        .execute();
+      const helpfulId = await finding(w.sessionId, turn.id, 'fp-helpful', 'open');
+      await scope
+        .insertInto('finding_feedback', {
+          finding_id: helpfulId,
+          author_login: 'maintainer',
+          source: 'button',
+          verdict: 'helpful',
+        })
+        .execute();
+      // Another pull request's session dismissed a fingerprint of its own: it does not carry over.
+      await finding(w.otherSessionId, otherTurn.id, 'fp-elsewhere', 'dismissed');
+      const asked = [
+        'fp-dismissed',
+        'fp-open',
+        'fp-resolved',
+        'fp-wrong',
+        'fp-helpful',
+        'fp-elsewhere',
+        'fp-never-seen',
+      ];
+      const out = await suppressedFingerprints(w.store, w.orgId, w.sessionId, asked);
+      expect([...out].sort()).toEqual([
+        ['fp-dismissed', 'dismissed'],
+        ['fp-wrong', 'wrong'],
+      ]);
+      expect(await suppressedFingerprints(w.store, w.orgId, w.sessionId, [])).toEqual(new Map());
+      expect([
+        ...(await suppressedFingerprints(w.store, w.orgId, w.otherSessionId, asked)),
+      ]).toEqual([['fp-elsewhere', 'dismissed']]);
     } finally {
       await w.store.destroy();
     }

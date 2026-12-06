@@ -3,13 +3,14 @@
 
 import type { DiffStore } from '@jury-forge/contracts';
 import { inputTokenCap } from '@jury-forge/domain';
-import type { FetchTarget, PlanBudget, PromptReviewer } from '@jury-forge/pipeline';
+import type { FetchTarget, GroundStepDeps, PlanBudget, PromptReviewer } from '@jury-forge/pipeline';
 import {
   ARTEFACT_MAX_BYTES,
   getArtefact,
   putArtefact,
   readReportTarget,
   type Store,
+  suppressedFingerprints,
 } from '@jury-forge/store';
 
 /** Artefacts are kept thirty days (security.md "Data at rest"); the retention cron deletes them after. */
@@ -157,5 +158,22 @@ export function reviewerLoaderFor(
       operatorNotes: version.instructions,
       inputCapTokens: caps.inputCapTokens,
     };
+  };
+}
+
+/** The ground step's scope and suppression lookups, over the store. */
+export function groundLookupsFor(store: Store): Pick<GroundStepDeps, 'loadScope' | 'suppressed'> {
+  return {
+    async loadScope(turn) {
+      const row = await store
+        .forOrg(turn.orgId)
+        .selectFrom('pr_sessions')
+        .select('repository_id')
+        .where('id', '=', turn.sessionId)
+        .executeTakeFirst();
+      return row === undefined ? null : { repositoryId: row.repository_id };
+    },
+    suppressed: (turn, fingerprints) =>
+      suppressedFingerprints(store, turn.orgId, turn.sessionId, fingerprints),
   };
 }
