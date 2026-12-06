@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-33 merged; WP 1-34 written, which completes M1.5; 1-35 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-34 merged (M1.5, the first review, is complete); WP 1-35 written; 1-36 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/publish` (WP 1-34); it lands in `dev` through its pull request.
+**Branch:** `feat/message-versions` (WP 1-35); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 37 of 51 work packages are done after this PR; 14 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 38 of 51 work packages are done after this PR; 13 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-35, message versions** (M1.6, conversation): store comment versions so a turn answers the exact version it read; an edit after the read
-creates a new version. Then 1-36 (the reply turn), 1-37 (`suggest` resolution and thread sync, reading the hidden marker in each comment), 1-38 (feedback), 1-39
-(push handling). **M1.5 is complete in code:** a review request now runs end to end (admission, the queue, fetch, plan, prompt, juror, ground, publish) against the
-fake GitHub. **The owner's first real review is the next thing only you can do:** it needs the GitHub App installed on a test repository and a provider key
-(Q-058).
+**Next action:** **WP 1-36, the reply turn** (M1.6): a debounced reply is answered by the reviewer that raised the finding, with prior agent output labelled
+`prior_agent_output` (advisory, never evidence), under the loop budgets (`evaluateReply`, `decideBudget`, `recordBudgetStop`: built in WP 1-26) and the version rule
+(`decideForVersion`, `markVersionAnswered`: built here). It needs the thread rows (created on a reply to a finding), a `reply` prompt, a reply step in the turn's chain
+(`fetch` is not needed again: the diff at the current head and the thread's history are), and its own publish (a reply, not a review, via `replyToReviewComment`).
+Then 1-37 (`suggest` resolution and thread sync), 1-38 (feedback), 1-39 (push handling).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +41,15 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-35 message versions)
+
+- **Built:** the `reply` intent carries the comment's text, the comment it replies to, and whether it is an edit (edited comments are no longer ignored);
+  `bodyHash`, `mentionsApp`, `decideAnswer` (`domain`, pure); `observeMessage`, `markVersionAnswered`, `decideForVersion`, `listVersions`, `findSession`,
+  `threadOfComment` (`store`); `observeReply` and the worker's ingest chain (`apps/server`): every comment on a reviewed pull request is kept as a version before
+  the safety core decides what it may start.
+- **Not yet:** the reply turn that answers a version (WP 1-36).
+- **Open question:** Q-070.
 
 ### Landed this session (2026-12-07, WP 1-34 publish, and the first review end to end)
 
@@ -1316,6 +1325,20 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-35 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (331 modules, 0 violations), licences, 1416 unit
+  tests, and 348 integration tests (44 files).
+- Unit: the body hash (SHA-256, any change another version, equal exactly when equal: a property test); `mentionsApp` (whole-word, any case, `[bot]`, near misses
+  like `@jury-forge-fan` and `someone@jury-forge` refused, a slug with regex characters as plain text); `decideAnswer` (a first version yes, an answered one never,
+  an edit only with a mention or a waiting thread: property test); the intent mapper (the text, the edit flag, the comment replied to, the 20,000-character cap).
+- Integration (PostgreSQL 17): **an edit after the read creates a new version, and the version the turn read is kept as it was** (1 answered by its turn, 2 not);
+  a redelivery or a return to earlier words is not a new version; a version is answered once and the first answer stays, with one audit row; the answer rule over
+  stored facts (a waiting thread, a mention in an edit, an agent reply in between); the session found by the host's ids; the thread of one of our comments; a stranger's
+  comment kept as context; the App's own comments kept as the agent's; a reply put in its thread; nothing kept for a pull request with no review.
+- **Two deliberate breaks each failed the right tests:** an edit not making a new version; a version that could be answered twice. Restored.
+- **Not verified:** real GitHub `edited` payloads (Q-058); the reply turn that uses all of this (WP 1-36).
 
 **WP 1-34 locally (2026-12-07):**
 

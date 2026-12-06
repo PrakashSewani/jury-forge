@@ -8,6 +8,8 @@ export const REVIEW_LABEL = 'jury:pr-review';
 /** The Check Run action's identifier that asks for a review (spec §3). */
 export const REVIEW_ACTION = 'review';
 /** GitHub redelivers only recent deliveries; an older one is a replay (security.md T-08). */
+/** A comment's text is kept up to this many characters. */
+export const INBOUND_COMMENT_MAX_CHARS = 20_000;
 export const WEBHOOK_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface RepoRef {
@@ -57,6 +59,12 @@ export type WebhookIntent =
       association: string | null;
       /** The id of the GitHub App the comment was made through, when it was made through one. */
       performedViaAppId: number | null;
+      /** The comment's text as it is now (capped): an untrusted string, kept as context and never as an instruction. */
+      body: string | null;
+      /** The comment this one replies to, for a review comment in a thread. */
+      inReplyToId: number | null;
+      /** This delivery is an edit of a comment that already existed. */
+      edited: boolean;
     } & PullRequestFacts)
   | {
       kind: 'installation_changed';
@@ -93,6 +101,11 @@ function repoOf(value: unknown): RepoRef | null {
     private: repo['private'] === true,
     defaultBranch: str(repo['default_branch']),
   };
+}
+
+/** A comment's text, capped; null when there is none. */
+function bodyOf(value: unknown): string | null {
+  return typeof value === 'string' ? value.slice(0, INBOUND_COMMENT_MAX_CHARS) : null;
 }
 
 function senderOf(value: unknown): Sender | null {
@@ -205,7 +218,9 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
     case 'pull_request_review': {
       const created =
         event === 'pull_request_review' ? action === 'submitted' : action === 'created';
-      if (!created) return ignored(`${event}_${action ?? 'unknown'}`);
+      // An edit is a new version of a comment that already exists (ADR-0024 section 3).
+      const edited = action === 'edited';
+      if (!created && !edited) return ignored(`${event}_${action ?? 'unknown'}`);
       const issue = obj(payload['issue']);
       if (event === 'issue_comment' && obj(issue?.['pull_request']) === null)
         return ignored('comment_on_issue');
@@ -227,6 +242,9 @@ export function intentOf(event: string, payloadValue: unknown): WebhookIntent {
         association:
           str(comment?.['author_association']) ?? str(obj(pr?.['user'])?.['author_association']),
         performedViaAppId: num(obj(comment?.['performed_via_github_app'])?.['id']),
+        body: bodyOf(comment?.['body']),
+        inReplyToId: num(comment?.['in_reply_to_id']),
+        edited,
         ...f,
       };
     }

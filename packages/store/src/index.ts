@@ -104,6 +104,18 @@ export {
 } from './intents.ts';
 export { ensureKeyProbe, type KeyProbe, readKeyProbe, type SealedRecord } from './key-probe.ts';
 export {
+  decideForVersion,
+  findSession,
+  listVersions,
+  MessageStoreError,
+  markVersionAnswered,
+  type ObservedMessage,
+  type ObserveMessage,
+  observeMessage,
+  threadOfComment,
+  type VersionRow,
+} from './messages.ts';
+export {
   MIGRATIONS_DIR,
   MIGRATIONS_TABLE,
   type MigrateOptions,

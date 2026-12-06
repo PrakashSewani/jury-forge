@@ -300,6 +300,11 @@ are one set however often it is retried, with one audit row. **What a model wrot
 neutralised, control and bidirectional characters are removed, links and images drop the finding, and the text is capped; a hidden marker the model forges in
 a comment, or inside its evidence, is not a marker. The review is a plain comment review: the product never approves or requests changes in the MVP.
 
+*As built (WP 1-35, T-01):* comment text from anyone is stored (capped at 20,000 characters, as untrusted data in the operator's own database, kept as versions) so that it can be shown
+and answered correctly; nothing reads it as an instruction. Storing a stranger's comment spends no tokens and starts nothing: whether it may start a turn is the safety
+core's decision (T-05), which is made on the sender and the thread and never on the text. The version a turn read is identified by the hash of exactly what was read, so an
+edit after the read cannot change what a turn is recorded to have answered.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.
