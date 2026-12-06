@@ -28,6 +28,8 @@ export interface ContractWorld {
   people: Record<string, ForgePermission>;
   /** The login the host gives comments the adapter writes (the App's bot). */
   botLogin: string;
+  /** Labels the host holds a pull request under, and who applied the review label last. */
+  labelled: { label: string; pull: PullRef; applier: string; other: PullRef };
   /** A pull request that does not exist. */
   missing: PullRef;
 }
@@ -55,6 +57,19 @@ export function forgeContract(name: string, world: () => Promise<ContractWorld>)
       for (const [login, permission] of Object.entries(w.people)) {
         expect(await w.adapter.getCollaboratorPermission(w.repo, login)).toBe(permission);
       }
+    });
+
+    it('lists the open pull requests under a label, and says who applied it last', async () => {
+      const w = await world();
+      expect(await w.adapter.listLabeledPullRequests(w.repo, w.labelled.label)).toEqual([
+        w.labelled.pull.number,
+      ]);
+      expect(await w.adapter.listLabeledPullRequests(w.repo, 'no-such-label')).toEqual([]);
+      expect(await w.adapter.findLabelActor(w.labelled.pull, w.labelled.label)).toMatchObject({
+        login: w.labelled.applier,
+        type: 'User',
+      });
+      expect(await w.adapter.findLabelActor(w.labelled.other, w.labelled.label)).toBeNull();
     });
 
     it('reads the unified diff', async () => {

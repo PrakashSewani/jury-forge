@@ -37,6 +37,11 @@ function adapter(over: { jwt?: () => Promise<string>; fetch?: typeof fetch } = {
 forgeContract('GitHub, against the fake API', async () => {
   api.clear();
   const pull = api.addPull({ number: 7, headSha: SHA, baseSha: BASE });
+  api.addPull({ number: 8, headSha: SHA, baseSha: BASE, labels: ['jury:pr-review'] });
+  api.labelEvents.push(
+    { pull: 8, label: 'jury:pr-review', actor: { login: 'someone', type: 'User', id: 1 } },
+    { pull: 8, label: 'jury:pr-review', actor: { login: 'maint', type: 'User', id: 2 } },
+  );
   for (const [login, role] of Object.entries({
     maint: 'maintain',
     triager: 'triage',
@@ -59,6 +64,12 @@ forgeContract('GitHub, against the fake API', async () => {
     file: { path: 'docs/CONVENTIONS.md', content: 'Use tabs.\nÜbung ✓\n' },
     bigFile: { path: 'vendor/big.bin', size: 5000 },
     botLogin: 'jury-forge[bot]',
+    labelled: {
+      label: 'jury:pr-review',
+      pull: { repo, number: 8 },
+      applier: 'maint',
+      other: { repo, number: 7 },
+    },
     people: {
       maint: 'maintain',
       triager: 'triage',

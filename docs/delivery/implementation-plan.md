@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-28 and 1-28a are written** (WP 1-27 merged in PR #40).
+- **Built:** the reconciler, the stuck-turn sweep, the daily catalogue refresh, and retention (`apps/server`), their store
+  queries, and the forge's label listing; the worker registers them.
+- **The exit:** a dropped delivery is recovered; a seeded stuck turn is failed and its Check Run completed; a model removed from
+  a fixture list disables its reviewer; an expired artefact is deleted.
+- **Carried forward:** WP 1-29 gives the routed turn its job; the settings page (WP 1-43) owns the stuck threshold and the
+  retention period; the PR-checkbox trigger is v1 (WP 2-32).
+
 **Progress (2026-12-06): WP 1-27 is written** (WP 1-26a merged in PR #39).
 - **Built:** the phase texts (`domain`); `check_runs` and the claim (`store`); the reporter, `startReview`, and the
   forge lookups for a check by our id and a comment by marker (`apps/server`, `forge`, `testkit`).

@@ -118,6 +118,58 @@ export function createGithubForge(options: GithubForgeOptions): ForgeAdapter {
       }
     },
 
+    async listLabeledPullRequests(repo, label) {
+      const numbers: number[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const { data } = await as(repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/issues', {
+            ...repoParams(repo),
+            labels: label,
+            state: 'open',
+            per_page: 100,
+            page,
+            headers: { authorization },
+          }),
+        );
+        // The issues list holds pull requests too; only those have a `pull_request` key.
+        for (const item of data) if (item.pull_request !== undefined) numbers.push(item.number);
+        if (data.length < 100) break;
+      }
+      return numbers;
+    },
+
+    async findLabelActor(ref, label) {
+      let actor: { login: string; type: string; id: number | null } | null = null;
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const { data } = await as(ref.repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/issues/{issue_number}/events', {
+            ...repoParams(ref.repo),
+            issue_number: ref.number,
+            per_page: 100,
+            page,
+            headers: { authorization },
+          }),
+        );
+        // Events are oldest first: the last `labeled` for this label is the one that stands.
+        for (const item of data) {
+          const event = item as {
+            event: string;
+            label?: { name?: string };
+            actor?: { login: string; type: string; id: number | bigint } | null;
+          };
+          if (event.event === 'labeled' && event.label?.name === label && event.actor != null) {
+            actor = {
+              login: event.actor.login,
+              type: event.actor.type,
+              id: event.actor.id == null ? null : Number(event.actor.id),
+            };
+          }
+        }
+        if (data.length < 100) break;
+      }
+      return actor;
+    },
+
     async getPullRequest(ref) {
       const { data } = await as(ref.repo.installationId, (authorization) =>
         octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {

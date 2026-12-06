@@ -1,6 +1,6 @@
 // The `worker` role (deployment.md §3): takes queue jobs and runs cron, with the ADR-0037
-// heartbeat. It runs the `provider.probe` job (WP 1-19a-2); the turn and cron tasks arrive with M1.5
-// and WP 1-28a.
+// heartbeat. It runs the `provider.probe` and `webhook.ingest` jobs, the reconciler, the stuck-turn
+// sweep, the catalogue refresh, and retention (WP 1-28 and 1-28a); the turn steps arrive with M1.5.
 // The image runs it as `main.js worker`. On SIGTERM it stops taking jobs and waits for running
 // ones, aborting them after graphile-worker's 5 s timeout, so the Compose stop grace period is
 // above that (spike S-A R4). A fenced worker exits 1 and the restart policy starts a fresh one.
@@ -15,13 +15,23 @@ import {
   type QueueLogLevel,
 } from '@jury-forge/store';
 import type { Logger } from 'pino';
+import {
+  CATALOG_CRON,
+  CATALOG_CRON_TASK,
+  catalogCronHandler,
+  REFRESH_TASK,
+  refreshJobHandler,
+} from './catalog-refresh-job.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
+import { RECONCILER_CRON, RECONCILER_TASK, reconcileLabels } from './reconciler.ts';
+import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts';
 import { startReview } from './review-start.ts';
 import { waitForSignal } from './shutdown.ts';
+import { STUCK_SWEEP_CRON, STUCK_SWEEP_TASK, sweepStuckTurns } from './stuck-sweep.ts';
 import { triggerListener } from './trigger-gate.ts';
 import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
 
@@ -73,34 +83,60 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
     }),
   );
   const proxyUrl = process.env['HTTPS_PROXY'] ?? process.env['https_proxy'] ?? null;
+  // One adapter for the life of the worker once the App exists: building it opens an egress, and the
+  // App's identity does not change. Before the App exists it is null each time and asked again.
+  let sharedForge: ForgeAdapter | null = null;
   const forgeFor =
-    options.forgeFor ?? (async () => createForge({ store, masterKey: env.masterKey, proxyUrl }));
-  queue.onJob(
-    INGEST_TASK,
-    ingestJobHandler({
+    options.forgeFor ??
+    (async () => {
+      sharedForge ??= await createForge({ store, masterKey: env.masterKey, proxyUrl });
+      return sharedForge;
+    });
+  const log = (level: 'info' | 'warn' | 'error', message: string) => logger[level](message);
+  // WP 1-26: who may start a review. A webhook's intent and a reconciled label go the same way.
+  const listener = triggerListener(
+    {
       store,
-      // WP 1-26: who may start a review. The session and turn start from `onAdmitted` (WP 1-27).
-      onIntent: triggerListener(
-        {
-          store,
-          forgeFor,
-          onAdmitted: async (admitted) => {
-            const orgId = await instanceOrgId(store);
-            const result = await startReview({ store, forgeFor }, orgId, admitted);
-            const what = `${admitted.intent.repo.fullName}#${admitted.intent.prNumber}`;
-            if (result.outcome === 'turn')
-              logger.info(`Review of ${what} routed: turn ${result.turnId}.`);
-            else if (result.outcome === 'fallback')
-              logger.warn(`Review of ${what} not started: ${result.fallback}.`);
-            else logger.warn(`Review of ${what} not started: the repository is not known yet.`);
-          },
-          log: (level, message) => logger[level](message),
-        },
-        () => instanceOrgId(store),
-      ),
-      log: (level, message) => logger[level](message),
+      forgeFor,
+      onAdmitted: async (admitted) => {
+        const orgId = await instanceOrgId(store);
+        const result = await startReview({ store, forgeFor }, orgId, admitted);
+        const what = `${admitted.intent.repo.fullName}#${admitted.intent.prNumber}`;
+        if (result.outcome === 'turn')
+          logger.info(`Review of ${what} routed: turn ${result.turnId}.`);
+        else if (result.outcome === 'fallback')
+          logger.warn(`Review of ${what} not started: ${result.fallback}.`);
+        else logger.warn(`Review of ${what} not started: the repository is not known yet.`);
+      },
+      log,
+    },
+    () => instanceOrgId(store),
+  );
+  queue.onJob(INGEST_TASK, ingestJobHandler({ store, onIntent: listener, log }));
+
+  // Scheduled work (job-pipeline.md): the cron runs here, in every worker, and fires once across them.
+  queue.schedule(RECONCILER_TASK, RECONCILER_CRON);
+  queue.onJob(RECONCILER_TASK, async () => {
+    await reconcileLabels({ store, forgeFor, listener, log }, await instanceOrgId(store));
+  });
+  queue.schedule(STUCK_SWEEP_TASK, STUCK_SWEEP_CRON);
+  queue.onJob(STUCK_SWEEP_TASK, async () => {
+    await sweepStuckTurns({ store, forgeFor, log }, await instanceOrgId(store));
+  });
+  queue.schedule(CATALOG_CRON_TASK, CATALOG_CRON);
+  queue.onJob(CATALOG_CRON_TASK, catalogCronHandler({ store, queue }));
+  queue.onJob(
+    REFRESH_TASK,
+    refreshJobHandler({
+      store,
+      masterKey: env.masterKey,
+      proxyUrl,
+      ...(options.providerEgress === undefined ? {} : { egressFor: options.providerEgress }),
+      log,
     }),
   );
+  queue.schedule(RETENTION_TASK, RETENTION_CRON);
+  queue.onJob(RETENTION_TASK, retentionHandler({ store, queue, log }));
   const stop = async () => {
     try {
       await queue.stop();
