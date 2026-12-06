@@ -80,6 +80,19 @@ export interface Budgets {
   updated_at: Generated<Timestamp>;
 }
 
+export interface CheckRuns {
+  claimed_at: Generated<Timestamp>;
+  created_at: Generated<Timestamp>;
+  external_check_run_id: Int8 | null;
+  head_sha: string;
+  last_phase: string | null;
+  last_view_hash: string | null;
+  org_id: string;
+  progress_comment_id: Int8 | null;
+  session_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface CoverageManifests {
   created_at: Generated<Timestamp>;
   files: Json;
@@ -474,6 +487,7 @@ export interface DB {
   audit_events: AuditEvents;
   bootstrap_tokens: BootstrapTokens;
   budgets: Budgets;
+  check_runs: CheckRuns;
   coverage_manifests: CoverageManifests;
   finding_feedback: FindingFeedback;
   finding_fingerprints: FindingFingerprints;

@@ -33,6 +33,8 @@ export interface FakePull {
 
 interface Comment {
   id: number;
+  /** The pull request an issue comment is on; null for a review comment. */
+  issue: number | null;
   threadId: string | null;
   reviewId: number | null;
   path: string | null;
@@ -291,6 +293,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
           });
           state.comments.push({
             id: id(),
+            issue: null,
             threadId,
             reviewId,
             path: c.path,
@@ -319,6 +322,7 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       if (parent === undefined) return send(404, { message: 'Not Found' });
       const reply: Comment = {
         id: id(),
+        issue: null,
         threadId: parent.threadId,
         reviewId: null,
         path: parent.path,
@@ -331,10 +335,41 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       return send(201, { id: reply.id });
     }
     r = /^\/issues\/(\d+)\/comments$/.exec(rest);
+    if (method === 'GET' && r !== null) {
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const per = Number(url.searchParams.get('per_page') ?? 30);
+      const all = state.comments.filter((c) => c.issue === Number(r?.[1]));
+      return send(
+        200,
+        all.slice((page - 1) * per, page * per).map((c) => ({
+          id: c.id,
+          body: c.body,
+          user: { login: c.author.login, type: c.author.type },
+          created_at: c.createdAt,
+        })),
+      );
+    }
+    r = /^\/commits\/([^/]+)\/check-runs$/.exec(rest);
+    if (method === 'GET' && r !== null) {
+      const name = url.searchParams.get('check_name');
+      const runs = state.checkRuns.filter(
+        (c) =>
+          c['head_sha'] === decodeURIComponent(r?.[1] as string) &&
+          (name === null || c['name'] === name),
+      );
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const per = Number(url.searchParams.get('per_page') ?? 30);
+      return send(200, {
+        total_count: runs.length,
+        check_runs: runs.slice((page - 1) * per, page * per),
+      });
+    }
+    r = /^\/issues\/(\d+)\/comments$/.exec(rest);
     if (method === 'POST' && r !== null) {
       if (!state.pulls.has(Number(r[1]))) return send(404, { message: 'Not Found' });
       const comment: Comment = {
         id: id(),
+        issue: Number(r[1]),
         threadId: null,
         reviewId: null,
         path: null,

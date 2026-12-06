@@ -35,6 +35,7 @@ export const TENANT_TABLES = [
   'audit_events',
   'bootstrap_tokens',
   'budgets',
+  'check_runs',
   'coverage_manifests',
   'finding_feedback',
   'finding_fingerprints',

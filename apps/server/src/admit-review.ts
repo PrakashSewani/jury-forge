@@ -21,6 +21,7 @@ import {
   appendAudit,
   type CurrentVersions,
   readRouteCandidates,
+  readTurnByDelivery,
   type Store,
 } from '@jury-forge/store';
 import { CURRENT_PROBE_VERSIONS } from './probe-job.ts';
@@ -32,9 +33,17 @@ export interface AdmitDeps {
   now?: () => Date;
 }
 
+/** Where the review is, for whatever reports on it (the Check Run, the progress comment). */
+export interface AdmitPlace {
+  sessionId: string;
+  generation: number;
+  installationId: string;
+  repositoryId: string;
+}
+
 export type AdmitResult =
-  | { outcome: 'turn'; sessionId: string; turnId: string; entries: RouteEntry[] }
-  | { outcome: 'fallback'; sessionId: string; fallback: Fallback; entries: RouteEntry[] }
+  | ({ outcome: 'turn'; turnId: string; entries: RouteEntry[] } & AdmitPlace)
+  | ({ outcome: 'fallback'; fallback: Fallback; entries: RouteEntry[] } & AdmitPlace)
   /** The installation or repository is not known (yet): nothing was recorded. */
   | { outcome: 'unknown_repository' };
 
@@ -50,7 +59,11 @@ export const FALLBACK_REASON: Record<Fallback, string> = {
 export async function admitReview(
   deps: AdmitDeps,
   orgId: string,
-  admitted: Pick<Admitted, 'intent' | 'untrusted'> & { intent: ReviewIntent },
+  admitted: Pick<Admitted, 'untrusted'> & {
+    intent: ReviewIntent;
+    /** The webhook delivery: a retried job finds the turn it already made instead of making another. */
+    deliveryId?: string;
+  },
 ): Promise<AdmitResult> {
   const { intent } = admitted;
   const scope = deps.store.forOrg(orgId);
@@ -85,6 +98,21 @@ export async function admitReview(
     ...(deps.now === undefined ? {} : { now: deps.now() }),
   });
   const route = routeReviewers(candidates);
+  const place: AdmitPlace = {
+    sessionId: session.id,
+    generation: session.generation,
+    installationId: installation.id,
+    repositoryId: repository.id,
+  };
+
+  if (admitted.deliveryId !== undefined) {
+    const prior = await readTurnByDelivery(deps.store, orgId, session.id, admitted.deliveryId);
+    if (prior !== undefined) {
+      const entries = ((prior.config_snapshot as { route?: RouteEntry[] } | null)?.route ??
+        []) as RouteEntry[];
+      return { outcome: 'turn', turnId: prior.id, entries, ...place };
+    }
+  }
 
   return deps.store.transaction(async (tx) => {
     const txScope = tx.forOrg(orgId);
@@ -104,12 +132,7 @@ export async function admitReview(
           requested_by: intent.sender.login,
         },
       });
-      return {
-        outcome: 'fallback',
-        sessionId: session.id,
-        fallback: route.fallback,
-        entries: route.entries,
-      };
+      return { outcome: 'fallback', fallback: route.fallback, entries: route.entries, ...place };
     }
     await txScope
       .update('pr_sessions', { needs_human_reason: null })
@@ -123,6 +146,7 @@ export async function admitReview(
         intent: 'review',
         actor_login: intent.sender.login,
         config_snapshot: JSON.stringify({
+          delivery_id: admitted.deliveryId ?? null,
           head_sha: intent.headSha,
           untrusted: admitted.untrusted,
           reviewers: route.entries
@@ -145,7 +169,7 @@ export async function admitReview(
       turnId: turn.id,
       after: { entries: json(route.entries), requested_by: intent.sender.login },
     });
-    return { outcome: 'turn', sessionId: session.id, turnId: turn.id, entries: route.entries };
+    return { outcome: 'turn', turnId: turn.id, entries: route.entries, ...place };
   });
 }
 

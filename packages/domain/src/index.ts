@@ -7,6 +7,20 @@
 // mode choice (WP 1-19a).
 export { CanonicalJsonError, canonicalJson } from './canonical-json.ts';
 export {
+  type CancelReason,
+  CHECK_NAME,
+  type CheckPhase,
+  type CheckRunView,
+  checkRunView,
+  failureText,
+  type ProgressLinks,
+  progressComment,
+  progressMarker,
+  REVIEW_ACTION_DESCRIPTION,
+  REVIEW_ACTION_IDENTIFIER,
+  REVIEW_ACTION_LABEL,
+} from './check-run.ts';
+export {
   APP_NAME_MAX,
   type AppManifest,
   type AppSurfaceDiff,

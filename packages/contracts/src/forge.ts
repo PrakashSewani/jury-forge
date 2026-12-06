@@ -83,6 +83,8 @@ export interface CheckRunInput {
   summary: string;
   text?: string;
   actions?: readonly CheckAction[];
+  /** The page the check's "Details" link opens (the session view, from the stored origin). */
+  detailsUrl?: string;
   /** Our own id for this check, so a retry finds it instead of making another. */
   externalId?: string;
 }
@@ -173,12 +175,29 @@ export interface ForgeAdapter {
     maxBytes?: number,
   ): Promise<FileAtCommit | null>;
   createCheckRun(repo: ForgeRepo, input: CheckRunInput): Promise<{ id: number }>;
+  /** A check run on this commit with this name and our `externalId`, or null: a retry finds, not repeats. */
+  findCheckRunByExternalId(
+    repo: ForgeRepo,
+    headSha: string,
+    name: string,
+    externalId: string,
+  ): Promise<{ id: number } | null>;
   updateCheckRun(repo: ForgeRepo, id: number, input: Partial<CheckRunInput>): Promise<void>;
   /** One review with its inline comments, as a plain comment review (never an approval). */
   createReview(ref: PullRef, input: ReviewInput): Promise<PublishedReview>;
   /** A review this instance published earlier with this `externalId`, or null. */
   findReviewByExternalId(ref: PullRef, externalId: string): Promise<PublishedReview | null>;
   createIssueComment(ref: PullRef, body: string): Promise<{ id: number }>;
+  /**
+   * An issue comment on the pull request whose body holds `marker`, **written by `authorLogin`** (the
+   * App's bot): a comment from anyone else with the marker is ignored, so nobody can make the product
+   * edit their comment.
+   */
+  findIssueCommentByMarker(
+    ref: PullRef,
+    marker: string,
+    authorLogin: string,
+  ): Promise<{ id: number; body: string } | null>;
   updateIssueComment(repo: ForgeRepo, id: number, body: string): Promise<void>;
   replyToReviewComment(ref: PullRef, inReplyTo: number, body: string): Promise<{ id: number }>;
   listReviewThreads(ref: PullRef): Promise<ReviewThread[]>;

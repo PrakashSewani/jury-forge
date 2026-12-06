@@ -15,12 +15,12 @@ import {
   type QueueLogLevel,
 } from '@jury-forge/store';
 import type { Logger } from 'pino';
-import { admitReview } from './admit-review.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { createForge } from './forge.ts';
 import { createLogger } from './logger.ts';
 import { MasterKeyCheckError, verifyMasterKeyAtStart } from './master-key-check.ts';
 import { PROBE_TASK, probeJobHandler } from './probe-job.ts';
+import { startReview } from './review-start.ts';
 import { waitForSignal } from './shutdown.ts';
 import { triggerListener } from './trigger-gate.ts';
 import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
@@ -86,7 +86,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
           forgeFor,
           onAdmitted: async (admitted) => {
             const orgId = await instanceOrgId(store);
-            const result = await admitReview({ store }, orgId, admitted);
+            const result = await startReview({ store, forgeFor }, orgId, admitted);
             const what = `${admitted.intent.repo.fullName}#${admitted.intent.prNumber}`;
             if (result.outcome === 'turn')
               logger.info(`Review of ${what} routed: turn ${result.turnId}.`);

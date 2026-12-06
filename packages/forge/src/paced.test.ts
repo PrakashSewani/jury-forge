@@ -34,6 +34,8 @@ function adapter(over: Partial<Record<keyof ForgeAdapter, () => Promise<unknown>
     getFile: make('getFile', null),
     findReviewByExternalId: make('findReviewByExternalId', null),
     listReviewThreads: make('listReviewThreads', []),
+    findCheckRunByExternalId: make('findCheckRunByExternalId', null),
+    findIssueCommentByMarker: make('findIssueCommentByMarker', null),
     createCheckRun: make('createCheckRun', { id: 1 }),
     updateCheckRun: make('updateCheckRun', undefined),
     createReview: make('createReview', { id: 1, url: 'u', commentIds: [] }),
@@ -56,7 +58,9 @@ describe('createPacedForge', () => {
     await forge.findReviewByExternalId(ref, 'x');
     await forge.listReviewThreads(ref);
     await forge.getCollaboratorPermission(repo, 'octocat');
-    expect(log).toHaveLength(6);
+    await forge.findCheckRunByExternalId(repo, 's', 'n', 'x');
+    await forge.findIssueCommentByMarker(ref, 'm', 'bot');
+    expect(log).toHaveLength(8);
     expect(calls).toEqual([]);
   });
 

@@ -16,6 +16,7 @@ const MVP_TABLES = [
   'user_sessions',
   'instance_settings',
   'secrets',
+  'check_runs',
   'installation_write_gates',
   'installations',
   'repositories',
@@ -74,6 +75,7 @@ const MIGRATIONS = [
   '0013_webhook_intent',
   '0014_write_gates',
   '0015_turn_actor',
+  '0016_check_runs',
 ];
 
 const PG_MIGRATE_LOCK_ID = '7241865325823964';
@@ -215,7 +217,8 @@ async function insert(
     table === 'finding_fingerprints' ||
     table === 'usage_rollups' ||
     table === 'instance_settings' ||
-    table === 'installation_write_gates'
+    table === 'installation_write_gates' ||
+    table === 'check_runs'
       ? 'org_id'
       : 'id';
   const { rows } = await client.query<{ value: string }>(
@@ -352,6 +355,11 @@ async function populateOrg(client: pg.Client, org: string): Promise<Record<strin
     installation_id: installation,
     repository_id: repository,
     pr_number: 7,
+  });
+  await insert(client, 'check_runs', {
+    org_id: org,
+    session_id: session,
+    head_sha: 'a'.repeat(40),
   });
   const thread = await insert(client, 'session_threads', {
     org_id: org,

@@ -629,6 +629,14 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-06): WP 1-27 is written** (WP 1-26a merged in PR #39).
+- **Built:** the phase texts (`domain`); `check_runs` and the claim (`store`); the reporter, `startReview`, and the
+  forge lookups for a check by our id and a comment by marker (`apps/server`, `forge`, `testkit`).
+- **The exit:** one Check Run for each (session, head SHA) from `queued` to `completed`; a trigger updates it; a
+  retry or a dead worker makes no second; the fallbacks are `action_required` with the remedy.
+- **Carried forward:** WP 1-28a's stuck-turn sweep and the pipeline steps (1-29 to 1-34) call `reporter.report`
+  for the later phases; the routed turn is enqueued with the first step (WP 1-29); WP 1-39 cancels a check.
+
 **Progress (2026-12-06): WP 1-26a is written** (WP 1-26 merged in PR #38).
 - **Built:** the router (`domain`); the router's facts, the budget check, and `setBinding` (`store`); `admitReview`
   and the worker's `onAdmitted` (`apps/server`).

@@ -70,6 +70,10 @@ export function createPacedForge(
     getFile: (repo, path, sha, maxBytes) => inner.getFile(repo, path, sha, maxBytes),
     findReviewByExternalId: (ref, externalId) => inner.findReviewByExternalId(ref, externalId),
     listReviewThreads: (ref) => inner.listReviewThreads(ref),
+    findCheckRunByExternalId: (repo, headSha, name, externalId) =>
+      inner.findCheckRunByExternalId(repo, headSha, name, externalId),
+    findIssueCommentByMarker: (ref, marker, authorLogin) =>
+      inner.findIssueCommentByMarker(ref, marker, authorLogin),
     createCheckRun: (repo, input) => write(() => inner.createCheckRun(repo, input)),
     updateCheckRun: (repo, id, input) => write(() => inner.updateCheckRun(repo, id, input)),
     createReview: (ref, input) => write(() => inner.createReview(ref, input)),
