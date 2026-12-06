@@ -311,6 +311,10 @@ a person's words are data in a block of their own, the agent's earlier words are
 of seven payloads in six places, and a property test over arbitrary text), and the nonce is neutralised in attributes as well as content (a test found that gap). **What the model can do** is return a stance and
 fifteen hundred characters: the pipeline posts it, so a reply cannot resolve a thread, approve, or call anything, and one with a link or HTML is replaced by a fixed sentence.
 
+*As built (WP 1-37, T-01, T-05):* **a thread names a finding only by a marker on the App's own first comment**, so a person (or a model) cannot make a thread stand for a finding by writing a marker, and the
+marker is not read unless it is the last thing in the comment. **The product resolves nothing on the host in the MVP**: the agent proposes in words and a person acts. A finding's status is changed by the
+sync only in the two directions a person's resolve or unresolve implies, never over a dismissal, and every change is audited with before and after.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

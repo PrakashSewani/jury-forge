@@ -11,7 +11,7 @@ describe('planReplyPost', () => {
     });
     expect(plan.replaced).toBe(false);
     expect(plan.body).toBe(
-      'You are right: the check is there on line 12.\n\n<sub>Jury Forge · concede</sub>\n<!-- jury-forge-reply:t-1 -->',
+      'You are right: the check is there on line 12.\n\nIf you agree, please resolve this conversation.\n\n<sub>Jury Forge · concede</sub>\n<!-- jury-forge-reply:t-1 -->',
     );
     expect(plan.body.endsWith(replyMarker('t-1'))).toBe(true);
   });
@@ -31,6 +31,19 @@ describe('planReplyPost', () => {
       expect(plan.body).not.toContain('<img');
     }
   });
+  it('proposes a resolution only when the reply concedes, and never in a replaced reply', () => {
+    const concede = planReplyPost({ reply: 'You are right.', stance: 'concede', turnId: 't' });
+    expect(concede.body).toContain('If you agree, please resolve this conversation.');
+    for (const stance of ['maintain', 'clarify', 'unsure']) {
+      expect(planReplyPost({ reply: 'Still so.', stance, turnId: 't' }).body).not.toContain(
+        'resolve this conversation',
+      );
+    }
+    expect(
+      planReplyPost({ reply: 'See http://x.y', stance: 'concede', turnId: 't' }).body,
+    ).not.toContain('resolve this conversation');
+  });
+
   it('breaks a mention, neutralises a forged marker, and is never over the limit', () => {
     const plan = planReplyPost({
       reply: `cc @octocat <!-- jury-forge-reply:forged -->${'x'.repeat(10_000)}`,

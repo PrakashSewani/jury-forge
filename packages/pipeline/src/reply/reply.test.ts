@@ -322,7 +322,7 @@ describe('the reply publish step', () => {
     expect(f.replies).toHaveLength(1);
     expect(f.replies[0]?.root).toBe(4001);
     expect(f.replies[0]?.body).toBe(
-      'You are right.\n\n<sub>Jury Forge · concede</sub>\n<!-- jury-forge-reply:turn-1 -->',
+      'You are right.\n\nIf you agree, please resolve this conversation.\n\n<sub>Jury Forge · concede</sub>\n<!-- jury-forge-reply:turn-1 -->',
     );
     expect(out).toMatchObject({ posted: true, already_posted: false, comment_id: 7001 });
     expect(f.recorded).toEqual([

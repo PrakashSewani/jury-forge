@@ -44,6 +44,7 @@ import {
 } from './fetch-wiring.ts';
 import { replyContextLoaderFor, replyRecorderFor, replyTargetLoaderFor } from './reply-wiring.ts';
 import { reporterFor } from './review-start.ts';
+import { botLoginOf, syncSessionThreads } from './thread-sync-job.ts';
 
 export const TURN_TASK = 'turn.run';
 /** The queue's attempts for a turn: a transient failure is retried this many times in all. */
@@ -160,6 +161,23 @@ export function turnJobHandler(deps: TurnJobDeps): JobHandler<TurnJobPayload> {
       head_sha?: string | null;
       untrusted?: boolean;
     };
+
+    // A thread a person resolved on the host reaches its finding before this turn reads the session. Best effort:
+    // a host that cannot be read must not stop the turn.
+    try {
+      await syncSessionThreads(
+        {
+          store: deps.store,
+          forgeFor: async () => inner,
+          botLogin: deps.botLogin ?? (() => botLoginOf(deps.store)),
+        },
+        orgId,
+        payload.session_id,
+        inner,
+      );
+    } catch {
+      deps.log?.('warn', `turn ${payload.turn_id}: thread sync could not read the host.`);
+    }
 
     const started = now();
     /** Tells the Check Run, never failing the review for it. */

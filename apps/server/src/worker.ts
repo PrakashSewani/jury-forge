@@ -37,6 +37,12 @@ import { RETENTION_CRON, RETENTION_TASK, retentionHandler } from './retention.ts
 import { startReview } from './review-start.ts';
 import { waitForSignal } from './shutdown.ts';
 import { STUCK_SWEEP_CRON, STUCK_SWEEP_TASK, sweepStuckTurns } from './stuck-sweep.ts';
+import {
+  botLoginOf,
+  syncAllSessions,
+  THREAD_SYNC_CRON,
+  THREAD_SYNC_TASK,
+} from './thread-sync-job.ts';
 import { triggerListener } from './trigger-gate.ts';
 import { TURN_TASK, turnJobHandler, turnJobSpec } from './turn-job.ts';
 import { INGEST_TASK, ingestJobHandler } from './webhook-ingest.ts';
@@ -191,6 +197,13 @@ export async function startWorker(options: StartWorkerOptions): Promise<RunningW
   queue.schedule(STUCK_SWEEP_TASK, STUCK_SWEEP_CRON);
   queue.onJob(STUCK_SWEEP_TASK, async () => {
     await sweepStuckTurns({ store, forgeFor, log }, await instanceOrgId(store));
+  });
+  queue.schedule(THREAD_SYNC_TASK, THREAD_SYNC_CRON);
+  queue.onJob(THREAD_SYNC_TASK, async () => {
+    await syncAllSessions(
+      { store, forgeFor, botLogin: () => botLoginOf(store), log },
+      await instanceOrgId(store),
+    );
   });
   queue.schedule(CATALOG_CRON_TASK, CATALOG_CRON);
   queue.onJob(CATALOG_CRON_TASK, catalogCronHandler({ store, queue }));

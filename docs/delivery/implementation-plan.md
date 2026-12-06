@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-37 is written** (WP 1-36 merged in PR #49).
+- **Built:** `suggest` resolution (a concession asks a person to resolve) and the sync of `isResolved` into findings at each turn and on `cron:thread-sync`, marker-trusted only on the App's own first comment.
+- **The exit:** a native GitHub resolve updates the finding (and an unresolve reopens it), audited, idempotent, and never over a dismissal.
+- **Carried forward:** WP 1-38 records feedback on a finding; WP 1-39 moves the generation on a push.
+
 **Progress (2026-12-07): WP 1-36 is written** (WP 1-35 merged in PR #48).
 - **Built:** the reply turn: prompt, schema, the two steps, the trigger (versions, addressing, safety core, budgets, the window, the one hand-off), the job's second chain, the store's thread and turn helpers.
 - **The exit:** reply to second response, end to end against the fake GitHub, idempotent on a retry and bounded by the budgets.

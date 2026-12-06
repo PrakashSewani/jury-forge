@@ -268,6 +268,12 @@ export {
   type TenantTable,
   type TenantUpdate,
 } from './store.ts';
+export {
+  listSessionsToSync,
+  type SyncResult,
+  syncFindingThreads,
+  type ThreadState,
+} from './thread-sync.ts';
 export { createTurnStore } from './turns.ts';
 export {
   type AcceptDelivery,
