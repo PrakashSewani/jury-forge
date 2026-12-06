@@ -45,7 +45,7 @@ variant's test. Everything is built and tested against a fake GitHub.
   - `doctor`: the host-visible checks of `operations.md` §7, each with a remedy; exit 1 on a failure.
 - **Not built:** `init --origin-hint` (the server has no hint to read); the in-image checks (1-17b);
   `setup disable` and `create-admin --recover`.
-- **Verified:** see "Verified this session (2026-12-06)" below; not yet CI.
+- **Verified:** see "Verified this session (2026-12-06)" below; CI on PR #26 is green.
 - **Docs:** `deployment.md` §3 (the bundle as built), `operations.md` §7 (`doctor` as built), the
   deploy README, `.env.example`, `compose.yaml` comments, and the plan.
 
@@ -997,8 +997,13 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 - `bash -n scripts/compose-smoke-test.sh` passes. The smoke test's new lines (`jury-forge init`, its
   refusal to overwrite, and `jury-forge doctor` on the healthy stack) are **not yet run**: they run
   in the CI `image` job.
-- **Not verified:** the script on Linux (the target) with real `sudo` and `chown`, and the new smoke
-  lines, until CI; bash 3.2 is the only bash tried locally.
+- **CI on PR #26** (run [47622284912](https://github.com/PrakashSewani/jury-forge/actions/runs/47622284912),
+  head `6303ecf`): all five jobs passed. Both `image` jobs ran the smoke test's new lines on Linux with
+  real `sudo` and `chown`: `jury-forge init` (owners 65532 and 70, mode 0400), its refusal to
+  overwrite, and `jury-forge doctor` on the healthy stack.
+- **Not verified:** `setup domain` and `setup token` against the real stack (the tests stub `curl`
+  and `docker`; the smoke test exercises the same APIs directly); `doctor` as a non-root user on
+  Linux; bash 3.2 and the CI runner's bash are the only versions tried.
 
 **WP 1-16d locally (macOS, Node v26.13.0 against the repository's Node 24 pin, pnpm 12.4.2, Docker
 Engine 29.8.2 through OrbStack):**

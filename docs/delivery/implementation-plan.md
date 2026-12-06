@@ -577,7 +577,8 @@ and 1-17a is written.**
   - the smoke test now runs `jury-forge init` (and its refusal to overwrite) and `jury-forge doctor`
     on the healthy stack.
 
-  **Not yet:** the in-image checks (1-17b), and the smoke test's new lines in CI.
+  **Not yet:** the in-image checks (1-17b). CI on PR #26 passed all five jobs, the smoke test's new
+  lines included.
 - **Carried forward:**
   - **1-17b:** `main.js doctor`: database, migrations at head, queue lag, worker pools, the master
     key probe, App auth, `insecure_ssl`, the origin and `ask` refusals, the frozen-origin DNS check,
