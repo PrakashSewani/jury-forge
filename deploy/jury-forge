@@ -1,0 +1,451 @@
+#!/usr/bin/env bash
+# jury-forge: the host CLI (WP 1-17a; operations.md §2 and §7; first-run-setup Stages 0 to 1.5).
+# It ships beside compose.yaml and runs from that directory, on the Docker host. It never needs a
+# secret on its command line: the setup token is read from the terminal (or stdin) and sent in a
+# request body, and secrets are only written and checked as files.
+#
+#   jury-forge init [--freeze-origin <host>]   create .env and ./secrets (replaces init-secrets.sh)
+#   jury-forge setup token                     rotate the setup token and print it (before the claim)
+#   jury-forge setup domain <host> [--front]   set the public origin through the loopback setup API
+#   jury-forge doctor                          check the host and report what to fix
+#
+# `doctor` here checks what the host can see. The checks that need the database, the master key, or
+# GitHub from inside the stack (migrations, queue, key probe, App auth, `insecure_ssl`) are
+# `main.js doctor` in the image (WP 1-17b).
+set -euo pipefail
+
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here"
+
+SETUP_URL=http://127.0.0.1:8080
+# The users that read each secret inside the containers (compose.yaml): the Alpine postgres user and
+# the distroless `nonroot` user.
+UID_POSTGRES=70
+UID_NONROOT=65532
+
+die() {
+  echo "jury-forge: $*" >&2
+  exit 1
+}
+
+usage() {
+  cat >&2 << 'EOF'
+usage: jury-forge <command>
+  init [--freeze-origin <host>]   create .env and the secret files (run as root: sudo ./jury-forge init)
+  setup token                     rotate the setup token and print it (before the owner claim)
+  setup domain <host> [--front]   set the public origin; --front: TLS ends in front of Jury Forge
+  doctor                          check this host and the running stack
+EOF
+  exit 2
+}
+
+sha256() {
+  if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi
+}
+
+# ---------------------------------------------------------------------------------------------
+# init
+
+# A bare host name: labels of letters, digits, and hyphens; at least two labels; not an IP address.
+valid_host() {
+  [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]] &&
+    ! [[ $1 =~ ^[0-9.]+$ ]] && ((${#1} <= 253))
+}
+
+# `<host>` or `https://<host>` to the lower-case `<host>` (the canonical form the app stores);
+# anything else (a port, a path, http) prints nothing.
+host_of() {
+  local value
+  value=$(printf '%s' "${1#https://}" | tr 'A-Z' 'a-z')
+  valid_host "$value" && echo "$value"
+}
+
+cmd_init() {
+  local freeze=""
+  while (($# > 0)); do
+    case $1 in
+      --freeze-origin)
+        (($# >= 2)) || die "--freeze-origin needs a host name"
+        freeze=$(host_of "$2") || true
+        [ -n "$freeze" ] || die "--freeze-origin takes https://<host> or <host>: no port, no path, not an IP address"
+        shift 2
+        ;;
+      *) usage ;;
+    esac
+  done
+
+  [ "$(id -u)" -eq 0 ] || die "init: run as root (sudo ./jury-forge init) so the secret files get the right owners"
+  for name in db_password database_url master_key; do
+    [ ! -e "secrets/$name" ] || die "init: secrets/$name exists; refusing to overwrite"
+  done
+
+  # `.env` belongs to the person who ran sudo, so `docker compose` can read it without root.
+  local env_owner="${SUDO_UID:-0}:${SUDO_GID:-0}"
+  if [ -e .env ]; then
+    env_owner=$(ls -ln .env | awk '{print $3 ":" $4}')
+    echo "init: kept the existing .env"
+  else
+    [ -f .env.example ] || die "init: .env.example is missing from $here"
+    cp .env.example .env
+    echo "init: wrote .env"
+  fi
+  if [ -n "$freeze" ]; then
+    # Replace the commented example or an earlier value; the origin is then frozen by configuration.
+    local tmp
+    tmp=$(mktemp ./.env.XXXXXX)
+    { grep -Ev '^#? ?PUBLIC_URL=' .env || true; } > "$tmp"
+    echo "PUBLIC_URL=https://$freeze" >> "$tmp"
+    mv "$tmp" .env
+    echo "init: PUBLIC_URL=https://$freeze freezes the origin; changing it later needs an edit and a restart"
+  fi
+
+  chown "$env_owner" .env
+  chmod 0600 .env
+
+  mkdir -p secrets
+  chmod 0700 secrets
+
+  # 32 random bytes as hex: URL-safe, so it goes into the connection string unescaped.
+  local password
+  password=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+  [ "${#password}" -eq 64 ] || die "init: could not read 32 random bytes"
+  printf '%s' "$password" > secrets/db_password
+  printf 'postgres://jury_forge:%s@postgres:5432/jury_forge' "$password" > secrets/database_url
+  unset password
+
+  # The master key (the KEK): 32 random bytes, base64 on one line (44 characters).
+  head -c 32 /dev/urandom | base64 | tr -d '\n' > secrets/master_key
+  if [ "$(wc -c < secrets/master_key | tr -d ' ')" -ne 44 ]; then
+    rm -f secrets/master_key
+    die "init: could not write the master key"
+  fi
+  echo >> secrets/master_key
+
+  chown "$UID_POSTGRES:$UID_POSTGRES" secrets/db_password
+  chown "$UID_NONROOT:$UID_NONROOT" secrets/database_url secrets/master_key
+  chmod 0400 secrets/db_password secrets/database_url secrets/master_key
+
+  local name fingerprint key_id
+  for name in db_password database_url master_key; do
+    fingerprint=$(sha256 < "secrets/$name" | cut -c1-16)
+    echo "init: wrote secrets/$name (sha256 $fingerprint…)"
+  done
+  # The same id the app logs and records with every wrapped key (crypto/master-key.ts).
+  key_id=$({ printf 'jury-forge/kek-id/v1\000'; base64 -d < secrets/master_key; } | sha256 | cut -c1-16)
+  echo "init: master key id k1-$key_id; back secrets/master_key up apart from the database"
+  echo "init: next: docker compose up -d --wait, then jury-forge doctor"
+}
+
+# ---------------------------------------------------------------------------------------------
+# setup
+
+compose() { docker compose "$@"; }
+
+cmd_setup_token() {
+  [ $# -eq 0 ] || usage
+  # Prints the token to this terminal only, not to the container log.
+  compose exec -T app /nodejs/bin/node /app/dist/main.js setup token
+}
+
+# The setup token, from stdin when it is piped and from a hidden prompt otherwise: never an argument.
+read_token() {
+  local token
+  if [ -t 0 ]; then
+    read -r -s -p "Setup token (jfs_…): " token < /dev/tty >&2
+    echo >&2
+  else
+    read -r token || true
+  fi
+  [[ $token =~ ^jfs_[A-Za-z0-9_-]{20,128}$ ]] || die "that is not a setup token (it starts with jfs_); run: jury-forge setup token"
+  printf '%s' "$token"
+}
+
+cmd_setup_domain() {
+  local host="" front=false
+  while (($# > 0)); do
+    case $1 in
+      --front) front=true; shift ;;
+      -*) usage ;;
+      *)
+        [ -z "$host" ] || usage
+        host=$(host_of "$1") || true
+        [ -n "$host" ] || die "setup domain: give https://<host> or <host>: no port, no path, not an IP address"
+        shift
+        ;;
+    esac
+  done
+  [ -n "$host" ] || usage
+
+  local token body response status
+  token=$(read_token)
+  body=$(printf '{"token":"%s","origin":"https://%s","tls_front":%s}' "$token" "$host" "$front")
+  unset token
+  # The body goes in on stdin, so the token is in no argument list.
+  response=$(printf '%s' "$body" | curl -sS -m 30 -w '\n%{http_code}' \
+    -H 'content-type: application/json' --data-binary @- "$SETUP_URL/setup/api/origin") ||
+    die "setup domain: the setup listener at $SETUP_URL did not answer; run: jury-forge doctor"
+  unset body
+  status=${response##*$'\n'}
+  response=${response%$'\n'*}
+  if [ "$status" = 200 ]; then
+    echo "origin saved: https://$host"
+    local readiness next
+    readiness=$(sed -n 's/.*"origin_readiness":{"state":"\([a-z_]*\)".*/\1/p' <<< "$response")
+    next=$(sed -n 's/.*"next_step":"\([a-z_]*\)".*/\1/p' <<< "$response")
+    echo "origin state: ${readiness:-unknown}; next step: ${next:-none}"
+    return 0
+  fi
+  local code detail
+  code=$(sed -n 's/.*"code":"\([^"]*\)".*/\1/p' <<< "$response")
+  detail=$(sed -n 's/.*"detail":"\([^"]*\)".*/\1/p' <<< "$response")
+  echo "setup domain: refused (HTTP $status, ${code:-no code}): ${detail:-see the app log}" >&2
+  return 1
+}
+
+# ---------------------------------------------------------------------------------------------
+# doctor
+
+bad_count=0
+warn_count=0
+
+report_ok() { printf '  ok    %-16s %s\n' "$1" "$2"; }
+report_warn() {
+  warn_count=$((warn_count + 1))
+  printf '  warn  %-16s %s\n' "$1" "$2"
+  [ -z "${3:-}" ] || printf '        fix: %s\n' "$3"
+}
+report_bad() {
+  bad_count=$((bad_count + 1))
+  printf '  FAIL  %-16s %s\n' "$1" "$2"
+  [ -z "${3:-}" ] || printf '        fix: %s\n' "$3"
+}
+
+major_of() { echo "${1#v}" | cut -d. -f1; }
+
+check_docker() {
+  local version
+  if ! version=$(docker version --format '{{.Server.Version}}' 2> /dev/null) || [ -z "$version" ]; then
+    report_bad docker "cannot talk to the Docker daemon" "install Docker Engine 24+ and make sure your user can run docker (or use sudo)"
+    return
+  fi
+  if [[ $(major_of "$version") =~ ^[0-9]+$ ]] && [ "$(major_of "$version")" -ge 24 ]; then
+    report_ok docker "Engine $version"
+  else
+    report_bad docker "Engine $version is older than 24" "upgrade Docker Engine to 24 or newer"
+  fi
+  local compose_version
+  if compose_version=$(docker compose version --short 2> /dev/null) && [ -n "$compose_version" ] &&
+    [[ $(major_of "$compose_version") =~ ^[0-9]+$ ]] && [ "$(major_of "$compose_version")" -ge 2 ]; then
+    report_ok compose "v${compose_version#v}"
+  else
+    report_bad compose "Compose v2 is not available (${compose_version:-docker compose failed})" "install the Docker Compose v2 plugin"
+  fi
+}
+
+check_env() {
+  if [ ! -f .env ]; then
+    report_warn env ".env is missing" "run: sudo ./jury-forge init"
+    return
+  fi
+  local line
+  line=$(grep -E '^PUBLIC_URL=' .env | tail -n 1 || true)
+  if [ -z "$line" ]; then
+    report_ok env "PUBLIC_URL is not set: the origin is chosen in setup (jury-forge setup domain <host>)"
+    return
+  fi
+  local value=${line#PUBLIC_URL=}
+  if [[ $value =~ ^https://[^/:@?#]+$ ]] && [ -n "$(host_of "$value")" ]; then
+    report_ok env "PUBLIC_URL freezes the origin at $value"
+  else
+    report_bad env "PUBLIC_URL=$value is not https://<host>" "set it to https://<host>: HTTPS, a name, no port, no path, no IP address; then restart"
+  fi
+}
+
+# Mode and owner of a file, from `ls -ln`, which is the same on Linux and macOS.
+file_mode() { ls -ln "$1" | awk '{print $1}'; }
+file_owner() { ls -ln "$1" | awk '{print $3}'; }
+
+check_secret_file() {
+  local name=$1 expected_uid=$2 path="secrets/$1"
+  if [ ! -s "$path" ]; then
+    report_bad "secret $name" "secrets/$name is missing or empty" "run: sudo ./jury-forge init"
+    return
+  fi
+  local mode owner
+  mode=$(file_mode "$path")
+  owner=$(file_owner "$path")
+  if [ "${mode:4:6}" != "------" ]; then
+    report_bad "secret $name" "secrets/$name is readable by group or others ($mode)" "run: sudo chmod 0400 secrets/$name"
+    return
+  fi
+  if [ "$owner" != "$expected_uid" ]; then
+    report_warn "secret $name" "secrets/$name is owned by uid $owner, but the container reads it as uid $expected_uid" "run: sudo chown $expected_uid:$expected_uid secrets/$name"
+    return
+  fi
+  report_ok "secret $name" "owner uid $owner, mode ${mode:1:3}"
+}
+
+check_master_key_file() {
+  local path=secrets/master_key
+  [ -r "$path" ] || {
+    report_warn "master key" "secrets/master_key is not readable by this user, so its content is not checked" "run: sudo ./jury-forge doctor"
+    return
+  }
+  local text length bytes distinct
+  text=$(tr -d '\n' < "$path")
+  length=${#text}
+  bytes=$(printf '%s' "$text" | base64 -d 2> /dev/null | wc -c | tr -d ' ' || true)
+  if [ "$length" -ne 44 ] || [ "${bytes:-0}" -ne 32 ]; then
+    report_bad "master key" "secrets/master_key is not 32 bytes of base64 on one line" "do not edit it by hand; a new install is made by: sudo ./jury-forge init"
+    return
+  fi
+  distinct=$(printf '%s' "$text" | base64 -d | od -An -v -tu1 | tr -s ' ' '\n' | sed '/^$/d' | sort -u | wc -l | tr -d ' ')
+  if [ "$distinct" -lt 8 ]; then
+    report_bad "master key" "secrets/master_key looks like a sample, not random bytes" "replace it with: sudo ./jury-forge init (on a new install only: stored secrets need the key they were sealed with)"
+    return
+  fi
+  report_ok "master key" "32 bytes of base64 ($distinct distinct values)"
+}
+
+check_secrets() {
+  if [ ! -d secrets ]; then
+    report_bad secrets "./secrets does not exist" "run: sudo ./jury-forge init"
+    return
+  fi
+  if [ ! -x secrets ]; then
+    report_warn secrets "./secrets is not readable by this user, so the files are not checked" "run: sudo ./jury-forge doctor"
+    return
+  fi
+  check_secret_file db_password "$UID_POSTGRES"
+  check_secret_file database_url "$UID_NONROOT"
+  check_secret_file master_key "$UID_NONROOT"
+  [ ! -s secrets/master_key ] || check_master_key_file
+}
+
+check_stack() {
+  local running service
+  if ! running=$(compose ps --status running --services 2> /dev/null); then
+    report_bad stack "docker compose ps failed in $here" "run doctor from the directory with compose.yaml"
+    return 1
+  fi
+  local missing=""
+  for service in postgres app worker caddy; do
+    grep -qx "$service" <<< "$running" || missing="$missing $service"
+  done
+  if [ -n "$missing" ]; then
+    report_bad stack "not running:$missing" "run: docker compose up -d --wait; then docker compose logs <service>"
+    return 1
+  fi
+  report_ok stack "postgres, app, worker, and caddy are running"
+}
+
+check_setup_listener() {
+  local state
+  if ! curl -fsS -m 5 "$SETUP_URL/healthz" > /dev/null 2>&1; then
+    report_bad setup "the setup listener at $SETUP_URL does not answer" "it is published on host loopback only: docker compose ps app; docker compose logs app"
+    return
+  fi
+  if ! state=$(curl -fsS -m 5 "$SETUP_URL/setup/api/state" 2> /dev/null); then
+    report_bad setup "the setup state cannot be read" "docker compose logs app"
+    return
+  fi
+  local phase readiness reason pending
+  phase=$(sed -n 's/^{"state":"\([a-z_]*\)".*/\1/p' <<< "$state")
+  readiness=$(sed -n 's/.*"origin_readiness":{"state":"\([a-z_]*\)".*/\1/p' <<< "$state")
+  reason=$(sed -n 's/.*"origin_readiness":{[^}]*"reason":"\([a-z_]*\)".*/\1/p' <<< "$state")
+  report_ok setup "state ${phase:-unknown}; origin ${readiness:-unknown}"
+  case $readiness in
+    origin_unset) report_warn origin "no origin yet" "run: jury-forge setup domain <host>" ;;
+    tls_pending) report_warn origin "waiting for a certificate${reason:+ ($reason)}" "check that DNS for the origin points at this host and that ports 80 and 443 are open" ;;
+    tls_front_unverified) report_warn origin "TLS in front is not proved yet${reason:+ ($reason)}" "finish the webhook test as the owner; GitHub must verify the webhook's certificate" ;;
+    tls_issued | tls_front) report_ok origin "$readiness" ;;
+    *) report_warn origin "origin state ${readiness:-unknown}" "docker compose logs app" ;;
+  esac
+  pending=$(sed -n 's/.*"origin_move":{[^}]*"callback_url":"\([^"]*\)".*/\1/p' <<< "$state")
+  if [ -n "$pending" ]; then
+    report_warn "origin move" "the callback URL on GitHub has not been confirmed by a sign-in" "set the App's callback URL to $pending, then sign in"
+  fi
+}
+
+# `Date:` header of an HTTPS HEAD request, as epoch seconds (GNU date, then BSD date).
+epoch_of_http_date() {
+  date -u -d "$1" +%s 2> /dev/null || date -j -u -f '%a, %d %b %Y %H:%M:%S GMT' "$1" +%s 2> /dev/null
+}
+
+check_github_and_clock() {
+  local headers github_date theirs now skew
+  if ! headers=$(curl -sSI -m 10 https://api.github.com 2> /dev/null); then
+    report_bad github "api.github.com is not reachable from this host" "allow outbound HTTPS to api.github.com and github.com (or set HTTPS_PROXY for the stack)"
+    return
+  fi
+  if ! curl -sSI -m 10 -o /dev/null https://github.com 2> /dev/null; then
+    report_bad github "github.com is not reachable from this host" "allow outbound HTTPS to github.com (OAuth sign-in uses it)"
+    return
+  fi
+  report_ok github "api.github.com and github.com answer from this host (the stack's egress is checked by main.js doctor)"
+  github_date=$(tr -d '\r' <<< "$headers" | sed -n 's/^[Dd]ate: //p' | head -n 1)
+  if theirs=$(epoch_of_http_date "$github_date") && [ -n "$theirs" ]; then
+    now=$(date -u +%s)
+    skew=$((now - theirs))
+    skew=${skew#-}
+    if [ "$skew" -gt 60 ]; then
+      report_warn clock "this host's clock differs from GitHub's by ${skew}s" "enable time sync (timedatectl set-ntp true); the App's JWT tolerates about a minute"
+    else
+      report_ok clock "within ${skew}s of GitHub"
+    fi
+  else
+    report_warn clock "could not read GitHub's Date header" ""
+  fi
+}
+
+check_disk() {
+  local used
+  used=$(df -Pk "$here" | awk 'NR==2 {gsub("%", "", $5); print $5}')
+  if [[ $used =~ ^[0-9]+$ ]] && [ "$used" -ge 90 ]; then
+    report_warn disk "${used}% of the disk under $here is used" "free space or grow the volume; the database and artefacts live in the postgres-data volume"
+  else
+    report_ok disk "${used:-?}% used"
+  fi
+}
+
+cmd_doctor() {
+  [ $# -eq 0 ] || usage
+  echo "jury-forge doctor (host checks)"
+  check_docker
+  check_env
+  check_secrets
+  if check_stack; then
+    check_setup_listener
+  fi
+  check_github_and_clock
+  check_disk
+  echo "  note  not run here   database, migrations, queue, master key probe, and App auth run in the image (WP 1-17b)"
+  echo
+  if [ "$bad_count" -gt 0 ]; then
+    echo "$bad_count failure(s), $warn_count warning(s)"
+    return 1
+  fi
+  echo "no failures, $warn_count warning(s)"
+}
+
+# ---------------------------------------------------------------------------------------------
+
+[ $# -ge 1 ] || usage
+command=$1
+shift
+case $command in
+  init) cmd_init "$@" ;;
+  setup)
+    [ $# -ge 1 ] || usage
+    sub=$1
+    shift
+    case $sub in
+      token) cmd_setup_token "$@" ;;
+      domain) cmd_setup_domain "$@" ;;
+      *) usage ;;
+    esac
+    ;;
+  doctor) cmd_doctor "$@" ;;
+  *) usage ;;
+esac

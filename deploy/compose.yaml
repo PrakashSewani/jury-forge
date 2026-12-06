@@ -2,7 +2,7 @@
 #
 # Start order: postgres healthy → migrate exits 0 → app and worker start → app ready (/readyz) →
 # caddy serves. Run from this directory after creating the secret files (README.md):
-#   ./init-secrets.sh && docker compose up -d --wait
+#   sudo ./jury-forge init && docker compose up -d --wait
 #
 # Until the release pipeline publishes signed images (WP 4-05), the Jury Forge image is built from
 # this checkout. The release bundle replaces `build` with a digest-pinned `image`.
@@ -10,7 +10,7 @@
 # Secrets are files, never environment values (deployment.md §3). Compose bind-mounts a file secret
 # with its host owner and mode, so each file is owned by the container user that reads it and is
 # mode 0400: `database_url` and `master_key` by 65532 (the image's `nonroot`), `db_password` by 70
-# (`postgres` in the Alpine image). `init-secrets.sh` creates them. Only `app` and `worker` get the
+# (`postgres` in the Alpine image). `jury-forge init` creates them. Only `app` and `worker` get the
 # master key; `migrate` never reads it. Back the key file up apart from the database: without it the
 # stored secrets cannot be opened (`encryption_key_mismatch`).
 
