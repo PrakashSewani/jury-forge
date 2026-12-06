@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-38 is written** (WP 1-37 merged in PR #50).
+- **Built:** the feedback API (`POST` and `GET /api/v1/findings/:id/feedback`), the store's one-verdict-a-person rule, audit with before and after.
+- **The exit:** a verdict is recorded and visible (listed) and audited; `wrong` suppresses the finding on that pull request and a later verdict lifts it. The timeline view itself is in the UI work packages.
+- **Carried forward:** WP 1-39 moves the generation on a push; WP 1-40 to 1-43 put the buttons and the timeline on the page.
+
 **Progress (2026-12-07): WP 1-37 is written** (WP 1-36 merged in PR #49).
 - **Built:** `suggest` resolution (a concession asks a person to resolve) and the sync of `isResolved` into findings at each turn and on `cron:thread-sync`, marker-trusted only on the App's own first comment.
 - **The exit:** a native GitHub resolve updates the finding (and an unresolve reopens it), audited, idempotent, and never over a dismissal.

@@ -481,6 +481,13 @@ findings, the fingerprints, and the turn's coverage manifest are then recorded i
 - Per-reviewer scorecard: precision, acceptance, time saved, cost.
 - Feedback feeds the benchmark and the tuning backlog; it does not silently rewrite prompts.
 
+*As built (WP 1-38, 2026-12-07):* **`POST /api/v1/findings/:id/feedback`** records the owner's verdict on a finding (`helpful`, `wrong`, `fixed`, `duplicate`, and an optional reason of at most 500
+characters); **`GET /api/v1/findings/:id/feedback`** lists the verdicts on it. Owner only, with the session cookie, the exact Origin, and the CSRF token (a change); a signed-in user who is not the owner is
+refused and the attempt is audited (`provider.refused` with `action: finding.feedback`, the setup's shared refusal row). **A person has one verdict a finding**: a new one replaces their last one (so "wrong" then
+"helpful" leaves "helpful"), the same one again changes and audits nothing (200, not 201), and every change is audited as `finding.feedback` with before and after in the transaction of the change. **A verdict is
+a signal and never a decision**: it does not change the finding's status or resolve a thread. **`wrong` is read by grounding's suppression** (the same fingerprint is not raised again on this pull request), and
+a later verdict from the same person lifts it; `fixed`, `duplicate`, and `helpful` hide nothing. Per-review feedback and the scorecard are not built (v1); reactions (`source = reaction`) are not polled in the MVP.
+
 ## 16. Failure modes and behavior
 
 | Failure | Behavior |

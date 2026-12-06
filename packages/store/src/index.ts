@@ -60,6 +60,13 @@ export {
   readSetupStartedAt,
   type WorkerPoolStatus,
 } from './diagnostics.ts';
+export {
+  type FeedbackInput,
+  type FeedbackView,
+  FindingNotFoundError,
+  listFeedback,
+  recordFeedback,
+} from './feedback.ts';
 export { recordPublishedReview } from './findings.ts';
 export {
   type AppSecretKind,
