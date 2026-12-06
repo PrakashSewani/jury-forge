@@ -246,6 +246,28 @@ export function createGithubForge(options: GithubForgeOptions): ForgeAdapter {
       }
     },
 
+    async listDirectory(repo, path, sha) {
+      try {
+        const { data } = await as(repo.installationId, (authorization) =>
+          octokit.request('GET /repos/{owner}/{repo}/contents/{path}', {
+            ...repoParams(repo),
+            path,
+            ref: sha,
+            headers: { authorization },
+          }),
+        );
+        // A file at this path (not a directory) is no directory.
+        if (!Array.isArray(data)) return null;
+        return data.map((entry) => ({
+          path: entry.path,
+          type: entry.type === 'dir' ? ('dir' as const) : ('file' as const),
+        }));
+      } catch (error) {
+        if (error instanceof ForgeError && error.code === 'not_found') return null;
+        throw error;
+      }
+    },
+
     async createCheckRun(repo, input) {
       const { data } = await as(repo.installationId, (authorization) =>
         octokit.request('POST /repos/{owner}/{repo}/check-runs', {

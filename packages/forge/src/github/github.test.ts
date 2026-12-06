@@ -52,6 +52,9 @@ forgeContract('GitHub, against the fake API', async () => {
     api.roles.set(login, role);
   }
   api.files.set(`${BASE}:docs/CONVENTIONS.md`, { content: 'Use tabs.\nÜbung ✓\n' });
+  api.files.set(`${BASE}:.github/instructions/a.instructions.md`, { content: 'a' });
+  api.files.set(`${BASE}:.github/instructions/b.instructions.md`, { content: 'b' });
+  api.files.set(`${BASE}:.github/instructions/deep/c.instructions.md`, { content: 'c' });
   api.files.set(`${BASE}:vendor/big.bin`, { content: 'x'.repeat(5000) });
   return {
     adapter: adapter().forge,
@@ -62,6 +65,11 @@ forgeContract('GitHub, against the fake API', async () => {
     diffPath: pull.diffPaths[0] as string,
     author: { login: 'octocat', type: 'User' },
     file: { path: 'docs/CONVENTIONS.md', content: 'Use tabs.\nÜbung ✓\n' },
+    dir: {
+      path: '.github/instructions',
+      files: ['.github/instructions/a.instructions.md', '.github/instructions/b.instructions.md'],
+      subdir: 'deep',
+    },
     bigFile: { path: 'vendor/big.bin', size: 5000 },
     botLogin: 'jury-forge[bot]',
     labelled: {

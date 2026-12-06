@@ -312,6 +312,9 @@ importers:
       '@jury-forge/domain':
         specifier: workspace:*
         version: link:../domain
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       fast-check:
         specifier: 4.11.0

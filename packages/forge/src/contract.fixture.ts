@@ -22,6 +22,8 @@ export interface ContractWorld {
   author: { login: string; type: string };
   /** A file that exists at `baseSha`. */
   file: { path: string; content: string };
+  /** A directory that holds `dir.files` (paths) and `dir.subdir`, at `baseSha`. */
+  dir: { path: string; files: string[]; subdir: string };
   /** A file larger than any sensible cap, at `baseSha`. */
   bigFile: { path: string; size: number };
   /** Logins and the permission each has in the repository; `none` for a login that is not a collaborator. */
@@ -91,6 +93,19 @@ export function forgeContract(name: string, world: () => Promise<ContractWorld>)
       expect(await w.adapter.getFile(w.repo, w.file.path, 'f'.repeat(40))).toBeNull();
       const big = await w.adapter.getFile(w.repo, w.bigFile.path, w.baseSha, 1024);
       expect(big).toMatchObject({ truncated: true, content: '', size: w.bigFile.size });
+    });
+
+    it('lists a directory at a commit, and reports one that is not there', async () => {
+      const w = await world();
+      const entries = await w.adapter.listDirectory(w.repo, w.dir.path, w.baseSha);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          ...w.dir.files.map((path) => ({ path, type: 'file' })),
+          { path: `${w.dir.path}/${w.dir.subdir}`, type: 'dir' },
+        ]),
+      );
+      expect(await w.adapter.listDirectory(w.repo, 'no/such/dir', w.baseSha)).toBeNull();
+      expect(await w.adapter.listDirectory(w.repo, w.file.path, w.baseSha)).toBeNull();
     });
 
     it('runs a check from queued to completed, with an action', async () => {

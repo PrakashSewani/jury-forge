@@ -204,6 +204,26 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     r = /^\/contents\/(.+)$/.exec(rest);
     if (method === 'GET' && r !== null) {
       const path = decodeURIComponent(r[1] as string);
+      // A directory: every file at this commit whose path starts with it, one level at a time.
+      const ref = url.searchParams.get('ref');
+      const prefix = `${ref}:${path.replace(/\/$/, '')}/`;
+      const below = [...state.files.keys()].filter((k) => k.startsWith(prefix));
+      if (below.length > 0 && !state.files.has(`${ref}:${path}`)) {
+        const names = new Map<string, 'file' | 'dir'>();
+        for (const key of below) {
+          const restPath = key.slice(prefix.length);
+          const first = restPath.split('/')[0] as string;
+          names.set(first, restPath.includes('/') ? 'dir' : 'file');
+        }
+        return send(
+          200,
+          [...names].map(([name, type]) => ({
+            name,
+            path: `${prefix.slice(`${ref}:`.length)}${name}`,
+            type,
+          })),
+        );
+      }
       const file = state.files.get(`${url.searchParams.get('ref')}:${path}`);
       if (file === undefined) return send(404, { message: 'Not Found' });
       const size = Buffer.byteLength(file.content);

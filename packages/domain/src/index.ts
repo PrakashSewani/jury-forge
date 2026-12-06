@@ -20,6 +20,7 @@ export {
   REVIEW_ACTION_IDENTIFIER,
   REVIEW_ACTION_LABEL,
 } from './check-run.ts';
+export { changedPathsOfDiff } from './diff-paths.ts';
 export {
   APP_NAME_MAX,
   type AppManifest,
@@ -39,6 +40,28 @@ export {
   surfaceMatches,
   WEBHOOK_PATH,
 } from './github-app.ts';
+export {
+  CONFIG_PATHS,
+  estimateTokens,
+  globMatches,
+  INSTRUCTION_FILE_CAP_BYTES,
+  INSTRUCTION_READ_LIMIT_BYTES,
+  INSTRUCTION_TOTAL_CAP_BYTES,
+  type InstructionInput,
+  type InstructionSelection,
+  type InstructionSkip,
+  type InstructionUsed,
+  isConfigPath,
+  isInstructionPath,
+  isPathSpecificInstruction,
+  MAX_PATH_SPECIFIC_FILES,
+  PATH_INSTRUCTIONS_DIR,
+  parseApplyTo,
+  ROOT_INSTRUCTION_PATHS,
+  RULES_CHANGED_NOTE,
+  rulesChangedByPr,
+  selectInstructions,
+} from './instructions.ts';
 export {
   INPUT_CONTEXT_SHARE,
   inputTokenCap,

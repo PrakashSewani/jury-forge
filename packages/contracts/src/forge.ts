@@ -181,6 +181,12 @@ export interface ForgeAdapter {
     sha: string,
     maxBytes?: number,
   ): Promise<FileAtCommit | null>;
+  /** The entries of a directory at a commit, or null when there is no such directory. */
+  listDirectory(
+    repo: ForgeRepo,
+    path: string,
+    sha: string,
+  ): Promise<{ path: string; type: 'file' | 'dir' }[] | null>;
   createCheckRun(repo: ForgeRepo, input: CheckRunInput): Promise<{ id: number }>;
   /** A check run on this commit with this name and our `externalId`, or null: a retry finds, not repeats. */
   findCheckRunByExternalId(

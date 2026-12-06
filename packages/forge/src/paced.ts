@@ -70,6 +70,7 @@ export function createPacedForge(
     getPullRequest: (ref) => inner.getPullRequest(ref),
     getDiff: (ref) => inner.getDiff(ref),
     getFile: (repo, path, sha, maxBytes) => inner.getFile(repo, path, sha, maxBytes),
+    listDirectory: (repo, path, sha) => inner.listDirectory(repo, path, sha),
     findReviewByExternalId: (ref, externalId) => inner.findReviewByExternalId(ref, externalId),
     listReviewThreads: (ref) => inner.listReviewThreads(ref),
     findCheckRunByExternalId: (repo, headSha, name, externalId) =>

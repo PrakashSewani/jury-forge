@@ -1,5 +1,6 @@
 // zod schemas, API types, finding and receipt schemas, and the port interfaces that `pipeline`
 // depends on and the implementation packages provide. Imports no other workspace package.
+export type { DiffSink, StoredDiff } from './diff-sink.ts';
 export {
   type EnvironmentResult,
   LOG_LEVELS,
@@ -50,6 +51,12 @@ export {
   type ProbeRequest,
   ProbeRequestSchema,
 } from './providers.ts';
+export {
+  DEFAULT_REPO_CONFIG,
+  KNOWN_CONFIG_KEYS,
+  type RepoConfig,
+  RepoConfigSchema,
+} from './repo-config.ts';
 export {
   type ManifestCallbackQuery,
   ManifestCallbackQuerySchema,

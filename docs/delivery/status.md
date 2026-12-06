@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-27 merged; WP 1-28 and 1-28a written; 1-29 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-28a merged; WP 1-29 written; 1-30 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,16 +23,16 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/crons` (WP 1-28 and 1-28a); it lands in `dev` through its pull request.
+**Branch:** `feat/fetch-instructions` (WP 1-29); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 31 of 51 work packages are done after this PR; 20 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 32 of 51 work packages are done after this PR; 19 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-29, fetch and instructions** (M1.5, the first review): the diff at the head commit, the instruction
-files at the **base** SHA (the S11 set, capped and trust-labelled), and the base-SHA `.jury-forge.yml` parsed and
-validated. A pull request that changes the instruction files is flagged and head edits are ignored. It is also the
-first real turn step, so it is where the routed turn gets its job and the Check Run's `started` and `routed` phases get
-their driver.
+**Next action:** **WP 1-30, plan: fitting and coverage**: the exclusion list (lock files, generated code, vendored paths), language
+priority, additions before deletions, token-aware fitting against the model's input cap (Q-031), the coverage manifest, and the first-line
+partial note, so that nothing is silently dropped from a large pull request. It reads the `fetch` step's output: the stored diff, the changed
+paths, and the file count for a diff the host would not give whole. Then 1-31 (prompt builder), 1-32 (juror), 1-33 (ground and fingerprint),
+and 1-34 (publish), which is where the turn first gets its job.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -41,6 +41,16 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-06, WP 1-29 fetch and instructions)
+
+- **Built:** the `fetch` turn step (`packages/pipeline`): the diff at the head (an expiring artefact), the instruction files (the S11 set) and
+  `.jury-forge.yml` at the **base** commit; `selectInstructions`, `parseApplyTo`, `globMatches`, `rulesChangedByPr`, and
+  `changedPathsOfDiff` (`domain`, pure); `parseRepoConfig` (YAML core schema, size and alias limits, one zod schema in `contracts`); the forge's
+  `listDirectory`; `diffSinkFor` and `targetLoaderFor` (`apps/server`); failure texts for the host's failures.
+- **Not yet:** a job that runs the step (the turn gets its job at WP 1-34, when its last step exists); the Check Run's `started` and `routed`
+  phases need that job to drive them.
+- **Open question:** Q-064.
 
 ### Landed this session (2026-12-06, WP 1-28 reconciler and WP 1-28a maintenance crons)
 
@@ -1257,6 +1267,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-29 locally:**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (294 modules, 0 violations), licences, 1219 unit
+  tests, and 316 integration tests (40 files). It found, and a test now holds, that the YAML library writes
+  warnings quoting the repository's file to the process's output (a log-injection path): its logging is off.
+- Unit: the S11 set is exactly the S11 set; `applyTo` front matter; the glob matcher (including a hostile glob answered in well under two seconds);
+  diff paths (renames, adds, deletes, quoted names, never throws); selection (fixed order whatever the arrival order, path-specific only when it
+  matches, a cut on a character boundary, the total cap, the 20-file cap, caps never exceeded for any files: a property test); the "rules
+  changed" note; the config (defaults, v1 keys, unknown keys warned, every bad file the defaults plus a note, no YAML tags, an alias bomb refused, the
+  note never quotes the file: a test with a secret in six file shapes); the step (the diff and artefact, base-only reads, the flag, skipped and cut
+  files, host failures mapped to transient or terminal with no host text).
+- Integration (PostgreSQL 17, the real adapter, the fake GitHub, the real turn runner): the diff is an artefact byte for byte with a 30-day expiry;
+  **a pull request that edits `AGENTS.md`, a path-specific file, and `.jury-forge.yml` is flagged and the review is given the base text, with the head's
+  hostile text absent from the output and every contents request pinned to the base commit**; a retried turn fetches nothing again; a closed pull
+  request fails terminally as `pr_closed` and an outage is a transient failure that leaves the turn running. **Reading the rules at the head commit on
+  purpose failed both the unit and the integration tests**; restored.
+- **Not verified:** a real repository's instruction files and directory listing (Q-058); the CI `image` job for this PR.
 
 **WP 1-28 and 1-28a locally:**
 

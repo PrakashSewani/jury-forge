@@ -34,6 +34,7 @@ function adapter(over: Partial<Record<keyof ForgeAdapter, () => Promise<unknown>
     getPullRequest: make('getPullRequest', {}),
     getDiff: make('getDiff', ''),
     getFile: make('getFile', null),
+    listDirectory: make('listDirectory', null),
     findReviewByExternalId: make('findReviewByExternalId', null),
     listReviewThreads: make('listReviewThreads', []),
     findCheckRunByExternalId: make('findCheckRunByExternalId', null),
@@ -57,6 +58,7 @@ describe('createPacedForge', () => {
     await forge.getPullRequest(ref);
     await forge.getDiff(ref);
     await forge.getFile(repo, 'a', 'b');
+    await forge.listDirectory(repo, 'd', 'b');
     await forge.findReviewByExternalId(ref, 'x');
     await forge.listReviewThreads(ref);
     await forge.getCollaboratorPermission(repo, 'octocat');
@@ -64,7 +66,7 @@ describe('createPacedForge', () => {
     await forge.findIssueCommentByMarker(ref, 'm', 'bot');
     await forge.listLabeledPullRequests(repo, 'jury:pr-review');
     await forge.findLabelActor(ref, 'jury:pr-review');
-    expect(log).toHaveLength(10);
+    expect(log).toHaveLength(11);
     expect(calls).toEqual([]);
   });
 
