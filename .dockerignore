@@ -10,6 +10,8 @@
 docs
 *.md
 !README.md
+# The pipeline's prompt files are code, not docs: the image reads them at start (WP 1-31).
+!packages/pipeline/prompts/**
 .env
 .env.*
 *.pem

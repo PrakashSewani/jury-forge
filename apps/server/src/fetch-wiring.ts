@@ -3,7 +3,7 @@
 
 import type { DiffStore } from '@jury-forge/contracts';
 import { inputTokenCap } from '@jury-forge/domain';
-import type { FetchTarget, PlanBudget } from '@jury-forge/pipeline';
+import type { FetchTarget, PlanBudget, PromptReviewer } from '@jury-forge/pipeline';
 import {
   ARTEFACT_MAX_BYTES,
   getArtefact,
@@ -108,5 +108,49 @@ export function budgetLoaderFor(
       .where('session_turns.id', '=', turn.turnId)
       .executeTakeFirst();
     return { inputCapTokens: cap, repoLanguage: language?.language ?? null };
+  };
+}
+
+/**
+ * The reviewer a turn runs, for the prompt: its role, its version, the operator's notes on that version, and
+ * its model's input cap. Only the first routed reviewer in the MVP (one built-in reviewer); null when the
+ * turn routed none.
+ */
+export function reviewerLoaderFor(
+  store: Store,
+): (turn: { orgId: string; turnId: string; sessionId: string }) => Promise<PromptReviewer | null> {
+  const budget = budgetLoaderFor(store);
+  return async (turn) => {
+    const scope = store.forOrg(turn.orgId);
+    const row = await scope
+      .selectFrom('session_turns')
+      .select('config_snapshot')
+      .where('id', '=', turn.turnId)
+      .executeTakeFirst();
+    const first = (
+      row?.config_snapshot as {
+        reviewers?: { reviewer_id: string; version_id: string | null; slug: string }[];
+      } | null
+    )?.reviewers?.[0];
+    if (first === undefined || first.version_id === null) return null;
+    const version = await scope
+      .selectFrom('reviewer_versions')
+      .innerJoin('reviewers', (join) =>
+        join
+          .onRef('reviewers.id', '=', 'reviewer_versions.reviewer_id')
+          .onRef('reviewers.org_id', '=', 'reviewer_versions.org_id'),
+      )
+      .select(['reviewers.role as role', 'reviewer_versions.instructions as instructions'])
+      .where('reviewer_versions.id', '=', first.version_id)
+      .executeTakeFirst();
+    const caps = await budget(turn);
+    if (version === undefined || caps === null) return null;
+    return {
+      role: version.role,
+      slug: first.slug,
+      versionId: first.version_id,
+      operatorNotes: version.instructions,
+      inputCapTokens: caps.inputCapTokens,
+    };
   };
 }

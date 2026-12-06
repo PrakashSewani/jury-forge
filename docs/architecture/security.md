@@ -272,6 +272,16 @@ or custom types), a 10-alias limit, unique keys, and a 32 KiB cap, then validate
 names settings by key and never quotes the file. A path-specific file's `applyTo` is matched by a table-driven segment matcher whose cost is bounded by
 glob length times path length, so a hostile glob cannot stall a review. Injection-corpus cases for each file type are WP 2-31.
 
+*As built (WP 1-31, T-01):* the prompt injection corpus v0 (sixteen payloads: a plain override, forged trusted and instruction headers, closing
+tags with a guessed and with the real nonce, bare tags in any case, a forged trusted block, chat-template role tokens, a JSON answer to copy, a
+markdown fence, bidirectional and zero-width characters, text that looks like an instruction file, near-miss tags, the nonce repeated, a
+header-shaped line, and a 200,000-character line) is run through every place a pull request can put text (the diff, the title, the description, a
+branch name, the author, the list of unread files), plus a file path and a base-commit rule file. What it proves is containment, not that a model
+obeys: in every case the system message and the cacheable prefix are byte for byte the benign build's, the template text around the blocks is
+unchanged, the blocks are exactly the ones given, the nonce appears only where the builder wrote it, and no block boundary survives inside data. A
+stub model cannot show that a real model resists an instruction; the model-facing half is the eval harness (WP 1-44) and the v1 corpus (WP 2-31).
+Breaking the nonce escape, the block-syntax escape, and the keeping of untrusted text out of the system message each failed the tests.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

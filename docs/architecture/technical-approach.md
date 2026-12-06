@@ -757,6 +757,9 @@ packages in WP 1-12.)
 - The prompt builder assembles prompts in the fixed order system → instructions → packs → evidence
   → diff (cache-friendly, ADR-0025 §5). Untrusted blocks are wrapped with a per-turn nonce.
 - Any change to a prompt file needs a passing stub-model eval and a changelog entry. CI blocks it otherwise.
+  *As built (WP 1-31):* the files are `packages/pipeline/prompts/*.md`, listed in the package's `files` so `pnpm deploy` ships them, kept in the image
+  build context by `.dockerignore`, and read when `@jury-forge/pipeline` loads; the worker refuses to start if they are missing. The CI rule that
+  blocks a prompt change without a stub-model eval and a changelog entry arrives with the eval harness (WP 1-44).
 
 ## 17. MVP schema outline (first migrations)
 

@@ -132,6 +132,7 @@ async function fetchAll(
       pr: {
         number: pull.number,
         title: pull.title,
+        body: pull.body,
         head_sha: pull.headSha,
         base_sha: baseSha,
         head_ref: pull.headRef,

@@ -16,6 +16,29 @@ export {
   PROMPT_OVERHEAD_TOKENS,
 } from './plan/plan-step.ts';
 export {
+  type DataBlock,
+  dataBlock,
+  escapeData,
+  parseBlocks,
+  safeAttribute,
+} from './prompt/blocks.ts';
+export {
+  type BuiltPrompt,
+  buildJurorPrompt,
+  type JurorRole,
+  type PromptInput,
+  type PromptRecord,
+  ROLE_PROMPTS,
+} from './prompt/build.ts';
+export { PROMPT_FILES, type PromptFile, parsePromptFile, promptFile } from './prompt/files.ts';
+export {
+  assemblePrompt,
+  createPromptStep,
+  PROMPT_STEP,
+  type PromptReviewer,
+  type PromptStepDeps,
+} from './prompt/prompt-step.ts';
+export {
   type RunTurnOptions,
   runTurn,
   type StepContext,
