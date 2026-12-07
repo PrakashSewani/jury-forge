@@ -64,8 +64,9 @@ runner), `forge` (GitHub adapter, later), `parsing`, `testkit`. `apps/server` ha
 - Never `git stash`. Keep scratch files in the session scratchpad, not in `/tmp` or the repo.
 - Never read or print a setup token, a provider key, or the master key. Test output can contain
   throwaway setup tokens from ephemeral containers; do not paste it.
-- `queue.int.test.ts` ("fences a live worker…", ADR-0037) timed out once on a loaded CI runner and passed
-  on rerun. Rerun once and note it; do not "fix" it blindly.
+- `queue.int.test.ts` ("fences a live worker…", ADR-0037) timed out on CI in three of the four PRs #53 to #56. The cause was the test, not the queue:
+  the live worker's own heartbeat could land between back-dating it and the sweep, so the worker looked alive and its exit never came. It now retries the
+  back-date and sweep and fails with a message instead of hanging (PR #56). If it fails again, read it as a real fault in fencing.
 - The SDK's own errors carry request and response bodies. Classify by status and class, never by body.
 - The `image (linux/arm64)` job's `doctor` check for `api.github.com` failed on a runner network blip twice (PRs #36 and #43) and
   passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.

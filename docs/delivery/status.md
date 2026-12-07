@@ -1406,6 +1406,8 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
 - Browser (`pnpm e2e`, now 46 tests, stable over three repeats): the reviewer (the empty catalog, setting it up with no free-text model and errors before any request, a new version, the instruction limit, readiness and the check), the dry run (the form, the result as text with nothing run,
   nothing posted, a reviewer that cannot run, an unknown repository, a failed dry run), settings, the Setup step, 320 px, each axe-clean, with no console error.
 - **Two deliberate breaks each failed the right tests:** the dry run also publishing (two integration tests); the dry run closing older turns (the runner test). In the browser: a dry-run finding rendered as HTML (the text-not-markup test) and the model typed as free text (two tests). Restored.
+- **A test race found because CI failed on it in three of four PRs, and fixed (PR #56):** `queue.int.test.ts` ("fences a live worker…") back-dated the worker's heartbeat, waited, then swept; the worker's own heartbeat (every second in that test)
+  could land in between, so the worker looked alive, was never fenced, and the test waited for its exit for ever (the 120 s timeout). It now backs-dates and sweeps in a short retry loop and fails with a message. The queue itself was not at fault.
 - **Not verified:** a real provider's capability check and a real model's answer to a dry run (the model is scripted here); a dry run on a large real pull request; the reviewer's instructions changing a real model's behaviour.
 
 **WP 1-42 locally (2026-12-07):**
