@@ -69,8 +69,6 @@ runner), `forge` (GitHub adapter, later), `parsing`, `testkit`. `apps/server` ha
 - The SDK's own errors carry request and response bodies. Classify by status and class, never by body.
 - The `image (linux/arm64)` job's `doctor` check for `api.github.com` failed on a runner network blip twice (PRs #36 and #43) and
   passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.
-- `publish-job.int.test.ts` ("runs one installation’s jobs one at a time, a second apart…") failed once on a loaded CI runner on a
-  timing assertion (PR #52, 1988 ms against 2700 ms) and passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.
 - The web app runs under a strict CSP (no inline script or style, no external origin): do not add a library that injects a `<style>` tag
   (Radix's dialog does; the shell uses the native `<dialog>`), and keep the browser tests free of console errors, which they assert.
 - Do not change the agent's own permissions or settings (`.claude/settings*.json`) without the owner

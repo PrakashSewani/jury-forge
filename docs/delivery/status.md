@@ -1383,6 +1383,8 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   navigation; an HTML 502 was called "unreadable" instead of a server error.
 - **Deliberate breaks:** a low-contrast light-theme colour failed two axe runs; Restored. (Removing the palette input's label did not fail anything: the placeholder names it for Playwright; the visible label stays.)
 - The image builds with the web app in `web/` and its unpacked root filesystem is 228,981,248 bytes (limit 250,000,000).
+- **A test race, found because CI failed twice on it and fixed (PR #53):** `publish-job.int.test.ts` read a job's run record just after its write, before the job had recorded it, so the last run was sometimes
+  missing and the spread of the writes looked like two seconds instead of three. It now waits for the runs, and asserts the spacing on the writes the host received. Two tests in that file had the race.
 - **Not verified:** the app on a real phone or in Safari or Firefox (the run is Chromium only); a screen reader; the app against the real API (the tests answer it).
 
 **WP 1-39 locally (2026-12-07):**

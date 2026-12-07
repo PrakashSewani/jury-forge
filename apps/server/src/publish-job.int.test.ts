@@ -205,6 +205,8 @@ describe.runIf(runtime)('the publish queue (WP 1-25)', () => {
         publishJobSpec({ org_id: w.orgId, installation_id: b?.id as string, turn_id: 'b1' }),
       );
       await until(() => w.api.comments.length >= 5, 30_000);
+      // A job records its run just after its write returns, so wait for all five before reading them.
+      await until(() => w.runs.length >= 5, 5_000);
 
       const mine = w.runs.filter((r) => r.installation === a?.id).sort((x, y) => x.start - y.start);
       for (let i = 1; i < mine.length; i += 1) {
@@ -218,8 +220,22 @@ describe.runIf(runtime)('the publish queue (WP 1-25)', () => {
       // Five comments: four for installation a, one for b. A's four are a second apart or more.
       expect(posts).toHaveLength(5);
       const other = w.runs.find((r) => r.installation === b?.id) as { end: number };
+      // The guarantee is on the writes the host receives, not on when a job's own code finished (that adds the job's
+      // latency, which a loaded runner stretches and shrinks): installation a's four comments are a second apart.
+      const aPosts = w.api.requests
+        .filter(
+          (r) =>
+            r.method === 'POST' &&
+            r.path.endsWith('/issues/7/comments') &&
+            String(r.body['body']).startsWith('from a'),
+        )
+        .map((r) => r.at)
+        .sort((x, y) => x - y);
+      expect(aPosts).toHaveLength(4);
+      for (let i = 1; i < aPosts.length; i += 1) {
+        expect((aPosts[i] as number) - (aPosts[i - 1] as number)).toBeGreaterThanOrEqual(900);
+      }
       const aEnds = mine.map((r) => r.end);
-      expect((aEnds.at(-1) as number) - (aEnds[0] as number)).toBeGreaterThanOrEqual(2_700);
       // The other installation did not wait behind that chain.
       expect(other.end).toBeLessThan(aEnds.at(-1) as number);
     } finally {
@@ -244,6 +260,7 @@ describe.runIf(runtime)('the publish queue (WP 1-25)', () => {
         publishJobSpec({ org_id: w.orgId, installation_id: id, turn_id: 'limited' }),
       );
       await until(() => w.api.comments.length >= 1, 30_000);
+      await until(() => w.runs.length >= 2, 5_000);
 
       const posts = w.api.requests.filter(
         (r) => r.method === 'POST' && r.path.endsWith('/issues/7/comments'),
