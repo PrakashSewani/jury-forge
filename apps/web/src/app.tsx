@@ -10,11 +10,13 @@ import {
 } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { Shell } from './layout.tsx';
-import { NotFound, Overview, Settings } from './pages/pages.tsx';
+import { NotFound, Overview } from './pages/pages.tsx';
 import { ProviderDetail } from './pages/provider-detail.tsx';
 import { Providers } from './pages/providers.tsx';
+import { Reviewer } from './pages/reviewer.tsx';
 import { SessionDetail } from './pages/session-detail.tsx';
 import { Sessions } from './pages/sessions.tsx';
+import { Settings } from './pages/settings.tsx';
 import { Setup } from './pages/setup.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { type SessionUser, useSessionState } from './session.ts';
@@ -54,6 +56,7 @@ function buildRouter(user: SessionUser) {
       path: '/providers/$id',
       component: ProviderRoute,
     }),
+    createRoute({ getParentRoute: () => root, path: '/reviewer', component: Reviewer }),
     createRoute({ getParentRoute: () => root, path: '/settings', component: Settings }),
   ];
   return createRouter({ routeTree: root.addChildren(routes), basepath: '/app' });

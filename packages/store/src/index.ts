@@ -226,6 +226,16 @@ export {
 } from './readiness.ts';
 export { ensureThreadForComment, recordPostedReply, upsertReplyTurn } from './replies.ts';
 export {
+  BUILT_IN_REVIEWER,
+  checkInstructions,
+  MAX_REVIEWER_INSTRUCTIONS,
+  type ReviewerSaveCode,
+  ReviewerSaveError,
+  type ReviewerView,
+  readBuiltInReviewer,
+  saveBuiltInReviewer,
+} from './reviewer-settings.ts';
+export {
   BindingError,
   type BudgetScopes,
   budgetBlocked,
@@ -251,6 +261,17 @@ export {
   type SessionListItem,
   type SessionListQuery,
 } from './sessions-read.ts';
+export {
+  ARTEFACT_DAYS_KEY,
+  artefactRetentionMs,
+  DEFAULT_ARTEFACT_DAYS,
+  type InstanceSettings,
+  MAX_ARTEFACT_DAYS,
+  MIN_ARTEFACT_DAYS,
+  readSettings,
+  SettingsError,
+  saveSettings,
+} from './settings.ts';
 export {
   type Actor,
   InstanceClaimedError,

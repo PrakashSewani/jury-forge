@@ -71,6 +71,11 @@ export async function admitReview(
     intent: ReviewIntent;
     /** The webhook delivery: a retried job finds the turn it already made instead of making another. */
     deliveryId?: string;
+    /**
+     * `try` is the owner's dry run (WP 1-43): the same routing and the same pipeline up to the publish step, and nothing
+     * about the pull request's session changes (no fallback note, no head recorded) and nothing is ever posted.
+     */
+    purpose?: 'review' | 'try';
   },
 ): Promise<AdmitResult> {
   const { intent } = admitted;
@@ -124,7 +129,10 @@ export async function admitReview(
 
   return deps.store.transaction(async (tx) => {
     const txScope = tx.forOrg(orgId);
+    const dryRun = admitted.purpose === 'try';
     if (route.outcome === 'fallback') {
+      if (dryRun)
+        return { outcome: 'fallback', fallback: route.fallback, entries: route.entries, ...place };
       await txScope
         .update('pr_sessions', { needs_human_reason: FALLBACK_REASON[route.fallback] })
         .where('id', '=', session.id)
@@ -142,12 +150,14 @@ export async function admitReview(
       });
       return { outcome: 'fallback', fallback: route.fallback, entries: route.entries, ...place };
     }
-    await txScope
-      .update('pr_sessions', { needs_human_reason: null })
-      .where('id', '=', session.id)
-      .execute();
+    if (!dryRun) {
+      await txScope
+        .update('pr_sessions', { needs_human_reason: null })
+        .where('id', '=', session.id)
+        .execute();
+    }
     // The session remembers the head its generation is for, once: a later push that names it is a redelivery.
-    if (intent.headSha !== null) {
+    if (intent.headSha !== null && !dryRun) {
       await txScope
         .update('pr_sessions', { head_sha: intent.headSha })
         .where('id', '=', session.id)
@@ -158,8 +168,8 @@ export async function admitReview(
       .insertInto('session_turns', {
         session_id: session.id,
         generation: session.generation,
-        trigger: intent.via === 'label' ? 'label' : 'check_run',
-        intent: 'review',
+        trigger: dryRun ? 'ui' : intent.via === 'label' ? 'label' : 'check_run',
+        intent: dryRun ? 'try' : 'review',
         actor_login: intent.sender.login,
         config_snapshot: JSON.stringify({
           delivery_id: admitted.deliveryId ?? null,

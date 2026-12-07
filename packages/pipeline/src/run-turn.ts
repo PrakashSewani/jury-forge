@@ -46,6 +46,11 @@ export interface RunTurnOptions {
   signal: AbortSignal;
   /** Milliseconds clock for step timings. Defaults to `Date.now`. */
   now?: () => number;
+  /**
+   * Whether starting this turn closes the session's older queued and running turns (the default). A dry run leaves them
+   * alone: it must never fail, supersede, or swallow a real review or a reply that is waiting.
+   */
+  closeOlder?: boolean;
 }
 
 export type TurnOutcome =
@@ -96,7 +101,7 @@ export async function runTurn(options: RunTurnOptions): Promise<TurnOutcome> {
   if (TERMINAL.has(turn.status)) return { status: 'already_finished' };
   throwIfAborted(signal);
   if (!(await store.beginTurn(orgId, turnId))) return { status: 'already_finished' };
-  await store.closeOlderTurns(orgId, turn);
+  if (options.closeOlder !== false) await store.closeOlderTurns(orgId, turn);
 
   const finish = async (
     status: TerminalTurnStatus,

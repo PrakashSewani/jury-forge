@@ -301,6 +301,38 @@ export function turnJobHandler(deps: TurnJobDeps): JobHandler<TurnJobPayload> {
       });
       return;
     }
+    // A dry run (the owner's "Try on a PR"): the same steps up to the publish step. It posts nothing, records no finding,
+    // leaves the Check Run and the session alone, and never closes another turn; its result is read from its own steps.
+    if (turnRow?.intent === 'try') {
+      const trySteps: TurnStep[] = [
+        createFetchStep({ forge, diffs, loadTarget: targetLoaderFor(deps.store) }),
+        createPlanStep({ diffs, loadBudget: budgetLoaderFor(deps.store) }),
+        createPromptStep({
+          diffs,
+          loadReviewer,
+          ...(deps.nonce === undefined ? {} : { nonce: deps.nonce }),
+        }),
+        createJurorStep({
+          diffs,
+          loadReviewer,
+          gateway: deps.gateway,
+          ...(deps.nonce === undefined ? {} : { nonce: deps.nonce }),
+        }),
+        createGroundStep({ diffs, ...groundLookupsFor(deps.store) }),
+      ];
+      await runTurn({
+        store: turnStore,
+        orgId,
+        turnId: payload.turn_id,
+        steps: trySteps.map(faulting),
+        attempt: job.attempt,
+        maxAttempts: TURN_MAX_ATTEMPTS,
+        signal: job.signal,
+        now,
+        closeOlder: false,
+      });
+      return;
+    }
     const failedPhase = (reason: string | null): CheckPhase => ({
       phase: 'failed',
       reason: reason ?? 'unknown',

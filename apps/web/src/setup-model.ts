@@ -22,7 +22,7 @@ export interface WebhookView {
 
 export type StepState = 'done' | 'next' | 'waiting' | 'unknown';
 export interface Step {
-  id: 'installation' | 'webhook' | 'provider';
+  id: 'installation' | 'webhook' | 'provider' | 'reviewer';
   title: string;
   state: StepState;
   summary: string;
@@ -32,8 +32,10 @@ export function checklist(input: {
   installations: InstallationsView | null;
   webhook: WebhookView | null;
   providers: { count: number; verified: number } | null;
+  /** Whether the built-in reviewer has a model; null when that could not be read. */
+  reviewer: { configured: boolean } | null;
 }): Step[] {
-  const { installations, webhook, providers } = input;
+  const { installations, webhook, providers, reviewer } = input;
   const installed = installations?.selected ?? null;
   const steps: Step[] = [
     {
@@ -81,6 +83,26 @@ export function checklist(input: {
             : providers.count > 0
               ? 'A provider is added but none has been checked yet. Verify it.'
               : 'Add a provider and its key. Reviewers use only models a provider lists.',
+    },
+    {
+      id: 'reviewer',
+      title: 'Choose the reviewer’s model',
+      state:
+        reviewer === null
+          ? 'unknown'
+          : reviewer.configured
+            ? 'done'
+            : providers === null || providers.verified === 0
+              ? 'waiting'
+              : 'next',
+      summary:
+        reviewer === null
+          ? 'The reviewer could not be read just now.'
+          : reviewer.configured
+            ? 'The reviewer has a model. Try it on a pull request to see what it says.'
+            : providers === null || providers.verified === 0
+              ? 'Add and verify a provider first: the model comes from its catalog.'
+              : 'Pick a model from your provider’s catalog, and run its capability check.',
     },
   ];
   return steps;

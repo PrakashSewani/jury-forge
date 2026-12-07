@@ -66,6 +66,8 @@ The bootstrap surface is never exposed publicly.
 | Claim confirmation | `POST {ORIGIN}/api/auth/github/claim` | The claim's last step, after the callback (WP 1-16b) |
 | The web app | `GET {ORIGIN}/app/*` | The built SPA (WP 1-40), from `web/` beside `dist/` in the image; client routes get the index page; strict CSP; no sign-in needed to load it (the page asks `GET /api/auth/session`) |
 | Sessions | `GET {ORIGIN}/api/v1/sessions`, `GET {ORIGIN}/api/v1/sessions/{id}` | Owner session; read-only; the inbox (filters `state`, `repo`, `limit`, `cursor`) and one session whole (WP 1-42) |
+| Reviewer | `GET`/`PUT {ORIGIN}/api/v1/reviewer`, `POST {ORIGIN}/api/v1/reviewer/try`, `GET {ORIGIN}/api/v1/reviewer/try/{id}` | Owner session; a change also needs the exact Origin and the CSRF token; the dry run posts nothing (WP 1-43) |
+| Settings | `GET`/`PUT {ORIGIN}/api/v1/settings` | Owner session; the exact Origin and the CSRF token on a change; how long raw artefacts are kept (WP 1-43) |
 | Feedback on a finding | `POST`/`GET {ORIGIN}/api/v1/findings/{id}/feedback` | Owner session; a change also needs the exact Origin and the CSRF token (WP 1-38) |
 | Session and sign-out | `GET {ORIGIN}/api/auth/session`, `POST {ORIGIN}/api/auth/logout` | WP 1-16b |
 | Owner's GitHub steps | `GET {ORIGIN}/api/setup/installations`, `POST {ORIGIN}/api/setup/installation`, `GET`/`POST {ORIGIN}/api/setup/webhook-test` | After the claim, owner session only (WP 1-16c) |

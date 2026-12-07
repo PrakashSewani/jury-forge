@@ -20,6 +20,7 @@ import { AuthService } from './auth-service.ts';
 import { createDnsLookup, type DnsLookup } from './dns-check.ts';
 import { EnvError, loadRoleEnv, type RoleEnv } from './env.ts';
 import { FeedbackService } from './feedback-service.ts';
+import { createForge } from './forge.ts';
 import { GithubAppStep } from './github-app-step.ts';
 import { createGithubTransport, type GithubTransport } from './github-client.ts';
 import { GithubSetup } from './github-setup-service.ts';
@@ -34,11 +35,13 @@ import { OriginMover } from './origin-move-service.ts';
 import { OriginService } from './origin-service.ts';
 import { ProbeService } from './probe-service.ts';
 import { ProviderService } from './provider-service.ts';
+import { ReviewerService } from './reviewer-service.ts';
 import { SessionsService } from './sessions-service.ts';
 import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
 import { createTlsProbe, type TlsProbe } from './tls-probe.ts';
+import { turnJobSpec } from './turn-job.ts';
 import { loadWebAssets, type WebAssets } from './web-static.ts';
 import { WebhookIngest } from './webhook-ingest.ts';
 
@@ -180,6 +183,22 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     providers,
     feedback: new FeedbackService({ store, auth }),
     sessions: new SessionsService({ store, auth }),
+    reviewer: new ReviewerService({
+      store,
+      auth,
+      tryReview: {
+        forgeFor: async () =>
+          createForge({
+            store,
+            masterKey: env.masterKey,
+            proxyUrl: process.env['HTTPS_PROXY'] ?? process.env['https_proxy'] ?? null,
+          }),
+        // The turn's job is queued in the transaction that creates the turn.
+        enqueue: async (tx, turn) => {
+          await queue.enqueueTx(tx, turnJobSpec(turn.orgId, turn.turnId, turn.sessionId));
+        },
+      },
+    }),
     probes,
     github: githubSetup,
     originMove: mover,

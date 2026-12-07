@@ -12,6 +12,7 @@ import type {
 } from '@jury-forge/pipeline';
 import {
   ARTEFACT_MAX_BYTES,
+  artefactRetentionMs,
   getArtefact,
   putArtefact,
   readReportTarget,
@@ -19,9 +20,6 @@ import {
   type Store,
   suppressedFingerprints,
 } from '@jury-forge/store';
-
-/** Artefacts are kept thirty days (security.md "Data at rest"); the retention cron deletes them after. */
-export const DIFF_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * A turn's diff as an expiring artefact. It is stored as the host sent it: the redaction that keeps a
@@ -42,7 +40,8 @@ export function diffStoreFor(store: Store, now: () => Date = () => new Date()): 
         kind: 'diff',
         bytes: diff,
         redacted: false,
-        expiresAt: new Date(now().getTime() + DIFF_RETENTION_MS),
+        // Kept for the owner's retention setting (30 days unless changed; security.md "Data at rest"); the cron deletes after.
+        expiresAt: new Date(now().getTime() + (await artefactRetentionMs(store, orgId))),
       });
       return { id: stored.id, size: stored.size, sha256: stored.sha256 };
     },

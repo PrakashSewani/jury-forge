@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-41 merged (M1.5, the first review, is complete); WP 1-42 written; 1-43 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-42 merged (M1.5, the first review, is complete); WP 1-43 written; 1-44 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/sessions-ui` (WP 1-42); it lands in `dev` through its pull request.
+**Branch:** `feat/settings-reviewer` (WP 1-43); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 45 of 51 work packages are done after this PR; 6 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 46 of 51 work packages are done after this PR; 5 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-43, settings and the reviewer**: the instance's caps and retention, the one built-in reviewer's model (chosen from a provider's catalog, never typed) and instructions (versioned, audited), and
-"Try on a PR" (a dry run that publishes nothing); this also gives the Setup page its missing reviewer step, and it needs read and write endpoints for the reviewer and the settings, which come first, with tests. Then 1-44 (the eval harness),
-1-45 (fault injection), and the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (G1 sign-off).
+**Next action:** **WP 1-44, the eval harness v0**: about twenty labelled fixture pull requests (real bugs, clean changes, adversarial ones) run through the real pipeline on the stub model in CI, with a regression that blocks the merge
+and is a required check. The pieces exist: `startStubProvider`, the fake GitHub, the injection corpus, and the pipeline's steps. Then 1-45 (fault injection) and the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (the G1 sign-off).
+The MVP is **built** once 1-45 and 1-47 land; what remains after that is the owner's: a real GitHub App, a provider key, and a pull request.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,14 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-43 settings and the reviewer)
+
+- **Built:** the built-in reviewer (created on the first save of its model, each change an immutable version, the router using it for a repository nobody has bound), the retention setting (read where artefacts are stored), the owner's API for both, **"Try on a PR"** (a dry run: the pipeline's
+  steps up to publish, posting and recording nothing, never closing another turn), and the Reviewer and Settings pages, the capability check from the page, and the reviewer step on the Setup checklist.
+- **This closes a gap:** nothing in the code created the reviewer, its version, or its binding, so a real review could not run without database edits.
+- **Not yet:** more reviewers, per-repository bindings, token budgets, the verdict policy, model roles (Q-078).
+- **Open question:** Q-078.
 
 ### Landed this session (2026-12-07, WP 1-42 sessions list and detail)
 
@@ -1380,6 +1388,27 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-43 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck (the server and the web app), Biome, dependency rules (440 modules, 0 violations),
+  licences, 1528 unit tests, and 411 integration tests; `pnpm e2e`: 46 browser tests.
+- Unit: the catalog grouped by provider and the model label; **readiness from the capability check** (ready, not checked, running, failed, stale, blocked, no code ever shown); why a dry run could not start, in words (the router's codes never reach the page);
+  the repository and pull request number checks; the retention rule (whole days from 1 to 365); the Setup checklist's reviewer step (held until a provider is verified, then next, done, or unknown); the error parser keeping a problem's extra fields; a dry run's words in the timeline;
+  **the runner closes older turns unless it is a dry run** (and the break that makes it close them fails the test).
+- Integration, store (PostgreSQL 17): settings (30 days until saved, versioned, audited, the same value again changes and audits nothing, 1 and 365 accepted and the rest refused); the reviewer (absent until saved, then one active version naming the model and instructions; a change is a new version and the
+  old one is kept; the same content again is nothing; refusals for a model not in a catalog, a removed model, a disabled provider, instructions too long or with a control character; each audited); **the router's default** (a repository nobody bound uses the built-in reviewer once set up,
+  can run once the model's check has passed, an explicit binding replaces it, an archived reviewer is not used).
+- Integration, HTTP (the real app and database): the owner gate, the CSRF token and Origin on every change, a refused attempt audited; the catalog offers only available models of providers that are not disabled; every refusal in words with nothing stored; **EXIT: the reviewer set up as version 1,
+  a change as version 2, a repeat ignored**; settings validated, versioned, audited; the try endpoints' gate, validation, and "no such repository" and "no such dry run".
+- Integration, end to end (the real queue, runner, and adapter, the fake GitHub, the scripted model): **EXIT: a dry run runs the pipeline on a pull request and says what it would post, with nothing posted** (no review, comment, Check Run, finding, coverage manifest, or write of any kind, and the session
+  unmarked); a dry run beside a real review disturbs neither; a reviewer that cannot run is said so before any work and nothing is recorded; an unknown repository and a missing pull request; only dry runs can be read as dry runs.
+- Browser (`pnpm e2e`, now 46 tests, stable over three repeats): the reviewer (the empty catalog, setting it up with no free-text model and errors before any request, a new version, the instruction limit, readiness and the check), the dry run (the form, the result as text with nothing run,
+  nothing posted, a reviewer that cannot run, an unknown repository, a failed dry run), settings, the Setup step, 320 px, each axe-clean, with no console error.
+- **Two deliberate breaks each failed the right tests:** the dry run also publishing (two integration tests); the dry run closing older turns (the runner test). In the browser: a dry-run finding rendered as HTML (the text-not-markup test) and the model typed as free text (two tests). Restored.
+- **A test race found because CI failed on it in three of four PRs, and fixed (PR #56):** `queue.int.test.ts` ("fences a live worker…") back-dated the worker's heartbeat, waited, then swept; the worker's own heartbeat (every second in that test)
+  could land in between, so the worker looked alive, was never fenced, and the test waited for its exit for ever (the 120 s timeout). It now backs-dates and sweeps in a short retry loop and fails with a message. The queue itself was not at fault.
+- **Not verified:** a real provider's capability check and a real model's answer to a dry run (the model is scripted here); a dry run on a large real pull request; the reviewer's instructions changing a real model's behaviour.
 
 **WP 1-42 locally (2026-12-07):**
 

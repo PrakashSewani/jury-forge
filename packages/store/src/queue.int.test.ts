@@ -338,13 +338,20 @@ describe.runIf(runtime)('graphile-worker JobQueue adapter (WP 1-10)', () => {
     await waitFor(async () => (await turns(db, 'f1')).length > 0, 15_000);
     await startWorker(db.url, 'w2');
 
-    // Simulate a heartbeat that stopped arriving while the process keeps running.
-    await db.query(
-      `update worker_heartbeats set last_seen_at = now() - interval '1 hour' where pool_id = $1`,
-      [w1.poolId],
-    );
+    // Simulate a heartbeat that stopped arriving while the process keeps running. The job's lock must be older than the
+    // silence the sweep looks for; then the heartbeat is back-dated and the sweep run at once. The live worker keeps
+    // beating (every second), so a beat can land between the two: that is tried again, a few times, rather than waited
+    // on for ever (a worker that looks alive is not fenced, and its exit would never come).
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const released = await releaseDeadWorkers(db.store, { silentForMs: 200, fenceGraceMs: 3000 });
+    let released: Awaited<ReturnType<typeof releaseDeadWorkers>> = [];
+    for (let attempt = 0; attempt < 5 && released.length === 0; attempt += 1) {
+      await db.query(
+        `update worker_heartbeats set last_seen_at = now() - interval '1 hour' where pool_id = $1`,
+        [w1.poolId],
+      );
+      released = await releaseDeadWorkers(db.store, { silentForMs: 200, fenceGraceMs: 3000 });
+    }
+    expect(released, 'the sweep never saw the silent worker').toHaveLength(1);
 
     expect(await w1.exited).toBe(3);
     expect(w1.messages).toContainEqual({ type: 'fenced', poolId: w1.poolId });

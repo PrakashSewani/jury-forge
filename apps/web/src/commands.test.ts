@@ -20,7 +20,8 @@ describe('filterCommands', () => {
   });
   it('ranks a label match above a keyword match', () => {
     // "sessions" is in Sessions' label and only a keyword ("reviews") of nothing else; "settings" label vs keyword.
-    expect(ids('reviewer')[0]).toBe('settings');
+    // "reviewer" is the label of one command and only a keyword of another.
+    expect(ids('reviewer')).toEqual(['reviewer', 'settings']);
     expect(ids('s')[0]).toBe('sessions');
   });
   it('is case-insensitive and ignores punctuation', () => {

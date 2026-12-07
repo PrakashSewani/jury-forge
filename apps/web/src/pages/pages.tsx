@@ -39,21 +39,6 @@ export function Overview({ user }: { user: SessionUser }) {
   );
 }
 
-function Later({ title, children }: { title: string; children: string }) {
-  return (
-    <div className="grid gap-6">
-      <PageHeading>{title}</PageHeading>
-      <Empty title={`${title} are not on this page yet`}>{children}</Empty>
-    </div>
-  );
-}
-
-export const Settings = () => (
-  <Later title="Settings">
-    Caps, retention, and the reviewer’s model arrive in a later build step.
-  </Later>
-);
-
 export function NotFound() {
   return (
     <div className="grid gap-6">

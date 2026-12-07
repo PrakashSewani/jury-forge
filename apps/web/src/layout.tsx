@@ -24,6 +24,7 @@ export const NAV = [
   { to: '/sessions', label: 'Sessions' },
   { to: '/setup', label: 'Setup' },
   { to: '/providers', label: 'Providers' },
+  { to: '/reviewer', label: 'Reviewer' },
   { to: '/settings', label: 'Settings' },
 ] as const;
 

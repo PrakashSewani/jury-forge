@@ -92,6 +92,18 @@ describe('describeProblem', () => {
 });
 
 describe('problemFrom', () => {
+  it('keeps a problem’s extra fields for a page to word, and leaves the standard ones out', () => {
+    const problem = problemFrom(409, {
+      type: 'about:blank',
+      status: 409,
+      code: 'reviewer_not_ready',
+      detail: 'x',
+      fallback: 'none_runnable',
+      reviewers: [{ slug: 'c' }],
+    });
+    expect(problem.extra).toEqual({ fallback: 'none_runnable', reviewers: [{ slug: 'c' }] });
+    expect(problemFrom(404, { code: 'x', detail: 'y' }).extra).toBeUndefined();
+  });
   it('reads problem+json', () => {
     expect(
       problemFrom(409, {
