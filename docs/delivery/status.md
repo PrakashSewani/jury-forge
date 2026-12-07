@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-45 merged (M1.5, the first review, is complete); WP 1-47 written; 1-46 and 1-48 are the owner's)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress: MVP ready for the owner's install and G1 verification (2026-12-07); owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-45 merged (M1.5, the first review, is complete); WP 1-47 written; 1-46 and 1-48 are the owner's)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,7 +23,13 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `docs/operator-guide` (WP 1-47); it lands in `dev` through its pull request.
+**MVP ready (2026-12-07).** The owner marked the MVP build complete and ready for verification: every
+work package Claude can do is merged (WP 1-47 in PR #59). G1 is **not** passed: WP 1-46 (the guided
+install on a clean machine with a real GitHub App and a real provider key) and WP 1-48 (the G1 review,
+the `v0.1.0-mvp` tag, and the sign-off) are open and wait on the owner's verification. No G1 row is
+ticked by this note.
+
+**Branch:** `docs/mvp-ready`; it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
 **Phase 1b: 49 of 51 work packages are done after this PR; 2 remain, both the owner's (1-46 and 1-48). The MVP is built.** (The plan counts 1-28a separately.)

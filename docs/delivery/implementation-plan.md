@@ -629,6 +629,8 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): the MVP is ready for verification.** The owner marked the build complete; the guided install (WP 1-46) and the G1 review (WP 1-48) are next, both the owner's. G1 is not passed yet.
+
 **Progress (2026-12-07): WP 1-47 is written** (WP 1-45 merged in PR #58). **The MVP is built.**
 - **Written:** `docs/operators/` (overview, install and upgrade and backup, first run, everyday use, troubleshooting, the `doctor` reference, security notes), from the code as it is, marked v0, with each step a real run must confirm marked.
 - **The exit:** "docs reviewed against the real run": reviewed against the code and the CI-exercised install path; the real run is WP 1-46, the owner's. **Recorded (Q-081).**
