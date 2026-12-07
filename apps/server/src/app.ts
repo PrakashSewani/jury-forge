@@ -34,6 +34,7 @@ import { OriginMover } from './origin-move-service.ts';
 import { OriginService } from './origin-service.ts';
 import { ProbeService } from './probe-service.ts';
 import { ProviderService } from './provider-service.ts';
+import { SessionsService } from './sessions-service.ts';
 import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
@@ -178,6 +179,7 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     auth,
     providers,
     feedback: new FeedbackService({ store, auth }),
+    sessions: new SessionsService({ store, auth }),
     probes,
     github: githubSetup,
     originMove: mover,

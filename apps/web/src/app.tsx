@@ -10,9 +10,11 @@ import {
 } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { Shell } from './layout.tsx';
-import { NotFound, Overview, Sessions, Settings } from './pages/pages.tsx';
+import { NotFound, Overview, Settings } from './pages/pages.tsx';
 import { ProviderDetail } from './pages/provider-detail.tsx';
 import { Providers } from './pages/providers.tsx';
+import { SessionDetail } from './pages/session-detail.tsx';
+import { Sessions } from './pages/sessions.tsx';
 import { Setup } from './pages/setup.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { type SessionUser, useSessionState } from './session.ts';
@@ -21,6 +23,11 @@ import { ErrorState, Loading } from './ui.tsx';
 function ProviderRoute() {
   const { id } = useParams({ strict: false });
   return <ProviderDetail id={id ?? ''} />;
+}
+
+function SessionRoute({ login }: { login: string }) {
+  const { id } = useParams({ strict: false });
+  return <SessionDetail id={id ?? ''} login={login} />;
 }
 
 function buildRouter(user: SessionUser) {
@@ -35,6 +42,11 @@ function buildRouter(user: SessionUser) {
       component: () => <Overview user={user} />,
     }),
     createRoute({ getParentRoute: () => root, path: '/sessions', component: Sessions }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/sessions/$id',
+      component: () => <SessionRoute login={user.login} />,
+    }),
     createRoute({ getParentRoute: () => root, path: '/setup', component: Setup }),
     createRoute({ getParentRoute: () => root, path: '/providers', component: Providers }),
     createRoute({
