@@ -40,6 +40,20 @@ async function quietApi(page: Page) {
     }),
   );
   await page.route('**/api/v1/providers', (route) => route.fulfill({ json: { providers: [] } }));
+  await page.route('**/api/v1/reviewer', (route) =>
+    route.fulfill({ json: { reviewer: null, models: [], limits: { max_instructions: 4000 } } }),
+  );
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: {
+        artefact_days: 30,
+        version: null,
+        updated_at: null,
+        updated_by: null,
+        limits: { min_artefact_days: 1, max_artefact_days: 365 },
+      },
+    }),
+  );
   await page.route('**/api/v1/sessions**', (route) =>
     route.fulfill({ json: { sessions: [], next_cursor: null } }),
   );

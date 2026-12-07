@@ -336,6 +336,11 @@ GitHub address**: the page asks `POST /api/auth/reauth` and navigates only to a 
 pull request that reached a finding or a comment cannot run in the owner's browser. **Filters and the page cursor are checked before the database** (a state from a list, a repository as `owner/name`, a limit from 1 to 100, a cursor this server issued,
 with its time and id re-read and refused if they do not round-trip exactly). **A link to GitHub is built from the installation's own base URL and the repository's name**, never from text a person wrote. The queries run inside one tenant's scope.
 
+*As built (WP 1-43, T-01, T-05, T-06):* **the reviewer's instructions are the owner's words, in the operator-notes slot of the prompt, after the fixed rules that they cannot loosen**: bounded (4,000 characters), plain text with no control characters, saved as an immutable version, and audited
+(who, which version, which model, and that instructions were set, never their text). **The model is chosen by id from a catalog**, so a model name typed by hand cannot reach the pipeline, and a removed model or a disabled provider's model is refused. **A dry run cannot post**: its job
+omits the publish step (a test makes the job publish and fails), records nothing about findings or the session, and never closes another turn (tested at the runner and end to end). **Retention is a bounded, audited setting** (1 to 365 days) read when an artefact is stored, so a
+shorter retention never affects what is already kept and a longer one never keeps what the daily job has not yet seen; the audit log is not subject to it. **A dry run's result is shown as text**, like every finding.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

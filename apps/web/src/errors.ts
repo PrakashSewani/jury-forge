@@ -14,6 +14,8 @@ export interface Problem {
   detail?: string | undefined;
   /** Seconds, from `Retry-After`. */
   retryAfter?: number | undefined;
+  /** The problem's own extra fields (the API adds a few to some problems, for a page to word); never shown as they are. */
+  extra?: Record<string, unknown> | undefined;
 }
 
 export type ProblemAction = 'sign_in' | 'retry' | 'reauthenticate' | 'go_back' | 'none';
@@ -167,6 +169,8 @@ function waitText(seconds: number): string {
   return `${Math.ceil(seconds / 60)} minutes`;
 }
 
+const STANDARD_FIELDS = new Set(['type', 'title', 'status', 'code', 'detail']);
+
 /** What the API's problem+json body holds, read defensively: anything else is an unreadable answer. */
 export function problemFrom(
   status: number,
@@ -181,9 +185,14 @@ export function problemFrom(
   const detail = typeof record?.['detail'] === 'string' ? record['detail'] : undefined;
   const retry =
     retryAfterHeader === null || retryAfterHeader === undefined ? NaN : Number(retryAfterHeader);
+  const extra =
+    record === null
+      ? {}
+      : Object.fromEntries(Object.entries(record).filter(([key]) => !STANDARD_FIELDS.has(key)));
   return {
     status,
     code: record === null ? 'unreadable' : code,
+    ...(Object.keys(extra).length === 0 ? {} : { extra }),
     ...(detail === undefined ? {} : { detail }),
     ...(Number.isFinite(retry) && retry > 0 ? { retryAfter: retry } : {}),
   };

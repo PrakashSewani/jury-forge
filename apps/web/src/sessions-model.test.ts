@@ -74,6 +74,9 @@ describe('words', () => {
     for (const t of ['label', 'check_run', 'ui', 'reply', 'push', 'policy'])
       expect(triggerWords(t)).not.toContain('_');
     expect(triggerWords('new_trigger')).toBe('Started');
+    // A dry run says it posted nothing, whatever started it.
+    expect(triggerWords('ui', 'try')).toMatch(/nothing was posted/);
+    expect(triggerWords('ui', 'review')).toBe('Review requested from this page');
   });
   it('says why a turn stopped, and never shows an unknown code', () => {
     expect(stopWords(null)).toBeNull();

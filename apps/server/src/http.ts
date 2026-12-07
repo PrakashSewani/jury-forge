@@ -57,6 +57,7 @@ import {
   type ProbePort,
   type ProviderPort,
 } from './provider-routes.ts';
+import { addReviewerRoutes, type ReviewerPort } from './reviewer-routes.ts';
 import { addSessionRoutes, type SessionsPort } from './sessions-routes.ts';
 import {
   appCreatedPage,
@@ -108,6 +109,8 @@ export interface AppServerOptions {
   feedback?: FeedbackPort;
   /** The owner's read API on sessions (WP 1-42); it needs `auth`. */
   sessions?: SessionsPort;
+  /** The owner's reviewer and settings (WP 1-43); it needs `auth`. */
+  reviewer?: ReviewerPort;
   /** The owner's capability probes (WP 1-19a-2); they need `auth`. */
   probes?: ProbePort;
   /** The owner's GitHub steps and the webhook receiver (WP 1-16c); they need `auth`. */
@@ -196,7 +199,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
       .send(body);
   });
 
-  const { auth, github, originMove, providers, probes, feedback, sessions } = options;
+  const { auth, github, originMove, providers, probes, feedback, sessions, reviewer } = options;
   if (options.web !== undefined) addWebRoutes(app, options.web);
   if (auth !== undefined) {
     const homeSetup =
@@ -229,6 +232,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
     if (providers !== undefined) addProviderRoutes(app, providers);
     if (feedback !== undefined) addFeedbackRoutes(app, feedback);
     if (sessions !== undefined) addSessionRoutes(app, sessions);
+    if (reviewer !== undefined) addReviewerRoutes(app, reviewer);
     if (probes !== undefined) addProbeRoutes(app, probes);
   }
 

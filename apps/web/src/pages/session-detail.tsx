@@ -141,7 +141,7 @@ function TurnCard({
     <li className="grid gap-3 rounded-lg border border-line bg-surface p-4" data-testid="turn">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">
-          {triggerWords(turn.trigger)}
+          {triggerWords(turn.trigger, turn.intent)}
           {turn.actor_login === null ? '' : ` by ${turn.actor_login}`}
         </h3>
         <span className="text-sm text-muted">{formatWhen(turn.created_at, now)}</span>

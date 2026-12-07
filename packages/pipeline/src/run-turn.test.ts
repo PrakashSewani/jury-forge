@@ -129,6 +129,26 @@ describe('runTurn', () => {
     expect(store.turns.get('turn-1')?.status).toBe('completed');
   });
 
+  it('closes the session’s older turns when it starts, unless it is a dry run that must leave them alone', async () => {
+    const closing = new MemoryTurnStore(TURN);
+    await runTurn(options(closing, countingSteps(['a'], new Map(), new Map())));
+    expect(closing.closedOlder).toBe(1);
+    const dry = new MemoryTurnStore(TURN);
+    const outcome = await runTurn({
+      ...options(dry, countingSteps(['a', 'b'], new Map(), new Map())),
+      closeOlder: false,
+    });
+    expect(outcome).toEqual({ status: 'completed', stopReason: null });
+    expect(dry.closedOlder).toBe(0);
+    // Asking for it explicitly is the default.
+    const explicit = new MemoryTurnStore(TURN);
+    await runTurn({
+      ...options(explicit, countingSteps(['a'], new Map(), new Map())),
+      closeOlder: true,
+    });
+    expect(explicit.closedOlder).toBe(1);
+  });
+
   it('after a crash, skips the finished steps and resumes at the one that died', async () => {
     const store = new MemoryTurnStore(TURN);
     const effects = new Map<string, number>();

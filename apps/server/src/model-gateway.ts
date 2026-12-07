@@ -22,6 +22,7 @@ import {
   redactSecrets,
 } from '@jury-forge/gateway';
 import {
+  artefactRetentionMs,
   checkBindable,
   instanceOrgId,
   putArtefact,
@@ -38,9 +39,6 @@ import {
   ProviderKeyUnreadableError,
   ruleOf,
 } from './provider-access.ts';
-
-/** Raw model traffic is kept 30 days, then the daily retention job deletes it (Q-046). */
-export const EXCHANGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Routes in the order a model's own preference would be tried: chat, then messages (spec §3). */
 const ROUTES = ['chat', 'messages'] as const;
@@ -121,7 +119,9 @@ export function createModelGateway(deps: ModelGatewayDeps): ModelGateway {
   ): Promise<{ request: string; response: string }[]> {
     if (exchanges.length === 0) return [];
     const orgId = await instanceOrgId(store);
-    const expiresAt = new Date(now() + EXCHANGE_RETENTION_MS);
+    // Raw model traffic is kept for the owner's setting (30 days unless changed, Q-046), then the daily retention job
+    // deletes it. It is read as it is stored, so a change applies to what is kept from then on.
+    const expiresAt = new Date(now() + (await artefactRetentionMs(store, orgId)));
     const ids: { request: string; response: string }[] = [];
     for (const exchange of exchanges) {
       const scope = store.forOrg(orgId);

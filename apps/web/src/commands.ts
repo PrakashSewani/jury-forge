@@ -37,6 +37,12 @@ export const COMMANDS: readonly Command[] = [
     to: '/providers',
   },
   {
+    id: 'reviewer',
+    label: 'Go to Reviewer',
+    keywords: ['model', 'instructions', 'try', 'dry run', 'jury'],
+    to: '/reviewer',
+  },
+  {
     id: 'settings',
     label: 'Go to Settings',
     keywords: ['caps', 'retention', 'reviewer', 'preferences'],

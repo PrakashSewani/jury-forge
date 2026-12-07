@@ -111,7 +111,11 @@ const TRIGGER_WORDS: Record<string, string> = {
   push: 'Pull request updated',
   policy: 'Started by a repository rule',
 };
-export const triggerWords = (trigger: string): string => TRIGGER_WORDS[trigger] ?? 'Started';
+/** A dry run from the Reviewer page posts nothing, and says so. */
+export const triggerWords = (trigger: string, intent: string | null = null): string =>
+  intent === 'try'
+    ? 'Dry run from the Reviewer page (nothing was posted)'
+    : (TRIGGER_WORDS[trigger] ?? 'Started');
 
 const STOP_WORDS: Record<string, string> = {
   generation_moved:

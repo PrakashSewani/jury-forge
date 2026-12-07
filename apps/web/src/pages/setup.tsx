@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ApiError, api } from '../api.ts';
 import { useProviders } from '../providers-api.ts';
+import { useReviewer } from '../reviewer-api.ts';
 import {
   checklist,
   type InstallationsView,
@@ -34,6 +35,7 @@ export function useSetupState() {
     queryFn: () => ok(api<WebhookView>('/api/setup/webhook-test')),
   });
   const providers = useProviders();
+  const reviewer = useReviewer();
   const steps = checklist({
     installations: installations.data ?? null,
     webhook: webhook.data ?? null,
@@ -43,8 +45,10 @@ export function useSetupState() {
           verified: providers.data.filter((p) => p.last_verified_at !== null).length,
         }
       : null,
+    reviewer: reviewer.data ? { configured: reviewer.data.reviewer?.version?.model != null } : null,
   });
-  const loading = installations.isPending || webhook.isPending || providers.isPending;
+  const loading =
+    installations.isPending || webhook.isPending || providers.isPending || reviewer.isPending;
   return { installations, webhook, providers, steps, loading };
 }
 
@@ -194,6 +198,17 @@ export function Setup() {
                 Open Providers
               </Link>{' '}
               to add one, check it, and see its models.
+            </p>
+          </section>
+          <section aria-labelledby="rev-h" className="grid gap-3">
+            <h2 id="rev-h" className="text-lg font-semibold">
+              Reviewer
+            </h2>
+            <p>
+              <Link to="/reviewer" className="text-accent underline">
+                Open Reviewer
+              </Link>{' '}
+              to choose its model, run the model’s capability check, and try it on a pull request.
             </p>
           </section>
           <p className="text-muted">

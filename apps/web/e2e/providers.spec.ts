@@ -104,6 +104,20 @@ async function install(page: Page): Promise<World> {
     }),
   );
 
+  await page.route('**/api/v1/reviewer', (route) =>
+    route.fulfill({ json: { reviewer: null, models: [], limits: { max_instructions: 4000 } } }),
+  );
+  await page.route('**/api/v1/settings', (route) =>
+    route.fulfill({
+      json: {
+        artefact_days: 30,
+        version: null,
+        updated_at: null,
+        updated_by: null,
+        limits: { min_artefact_days: 1, max_artefact_days: 365 },
+      },
+    }),
+  );
   await page.route('**/api/setup/installations', (route) =>
     route.fulfill({
       json: {
@@ -455,7 +469,7 @@ test.describe('setup', () => {
     await page.getByRole('link', { name: 'Open the setup checklist' }).click();
     await expect(page.getByRole('heading', { name: 'Setup', level: 1 })).toBeFocused();
     const steps = page.getByRole('list', { name: 'Setup steps' });
-    await expect(steps.getByRole('listitem')).toHaveCount(3);
+    await expect(steps.getByRole('listitem')).toHaveCount(4);
     await expect(steps.getByRole('listitem').first()).toContainText('Next');
     await clean(page);
 

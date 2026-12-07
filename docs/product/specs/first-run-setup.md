@@ -450,6 +450,9 @@ stays on the loopback `/setup` pages (Q-076). Stage 5 (the default jury and its 
 - **Policy:** `.jury-forge.yml` is shown read-only if present; the setup step only reports what it
   will do. Automatic review stays off.
 
+*As built (WP 1-43):* stage 5 is the Reviewer page. The MVP has one built-in reviewer; the owner chooses its model from a verified provider's catalog, runs the model's capability check, and may try it on a pull request (a dry run that posts nothing). **There is
+no "bind" step**: a repository nobody has bound uses the built-in reviewer once it has a model, which is the MVP's manual-first reading of "the binding is the enablement" (Q-078).
+
 ### Stage 6 — First review (the gate that matters)
 
 - Offer three paths: a real PR the operator picks, a **sample PR** in a repo the app can see

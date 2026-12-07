@@ -629,6 +629,12 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-43 is written** (WP 1-42 merged in PR #55).
+- **Built:** the built-in reviewer and its model and instructions (versioned, audited), retention as a setting, "Try on a PR" (a dry run that posts nothing), and the pages for them, with the capability check and the Setup step.
+- **The exit:** "audited changes": every change to the reviewer and to settings is audited; a dry run is shown to post and record nothing. **Closes a gap:** nothing created the reviewer or bound it to a repository before. **Recorded (Q-078):** one reviewer, a repository nobody bound uses it,
+  and only retention is editable (caps and budgets are fixed, shown, not settings).
+- **Carried forward:** WP 1-44 (the eval harness), 1-45 (fault injection), and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-42 is written** (WP 1-41 merged in PR #54).
 - **Built:** the sessions read API and the Sessions inbox and detail pages, with the one-click verdicts from WP 1-38 on each finding.
 - **The exit:** "matches the v1-ui spec subset": the subset the MVP has data for (Q-077). The jury and receipt panels, appeals, and the page's own actions are not built; replying and resolving stay on GitHub.

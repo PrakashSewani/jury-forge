@@ -150,7 +150,7 @@ export class Api {
   }
 
   send(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: Record<string, unknown>,
     options: { csrf?: 'body' | 'header' | 'none' | string; origin?: string | null } = {},
@@ -181,6 +181,9 @@ export class Api {
   }
   post(path: string, body?: Record<string, unknown>, options?: Parameters<Api['send']>[3]) {
     return this.send('POST', path, body, options);
+  }
+  put(path: string, body: Record<string, unknown>, options?: Parameters<Api['send']>[3]) {
+    return this.send('PUT', path, body, options);
   }
   patch(path: string, body: Record<string, unknown>, options?: Parameters<Api['send']>[3]) {
     return this.send('PATCH', path, body, options);

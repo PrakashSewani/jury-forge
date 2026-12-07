@@ -107,7 +107,28 @@ export async function readRouteCandidates(
     ])
     .where('reviewer_repo_bindings.repository_id', '=', input.repositoryId)
     .execute();
-  if (bindings.length === 0) return [];
+  if (bindings.length === 0) {
+    // No per-repository switch in the MVP (manual-first): a repository nobody has bound uses the built-in reviewer, if
+    // the owner has set one up. Any explicit binding replaces this, so a repository can still be configured on its own.
+    const builtIn = await scope
+      .selectFrom('reviewers')
+      .select(['id', 'slug', 'name', 'status'])
+      .where('built_in', '=', true)
+      .where('status', '!=', 'archived')
+      .orderBy('created_at')
+      .limit(1)
+      .executeTakeFirst();
+    if (builtIn === undefined) return [];
+    bindings.push({
+      reviewer_id: builtIn.id,
+      pinned_version_id: null,
+      enabled: true,
+      selection: 'default',
+      slug: builtIn.slug,
+      name: builtIn.name,
+      status: builtIn.status,
+    });
+  }
 
   const blocked = await budgetBlocked(store, orgId, input, input.now);
   const candidates: RouteCandidate[] = [];
