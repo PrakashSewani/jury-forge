@@ -8,7 +8,7 @@ reviewers — security, architecture, backend, frontend, performance, testing, d
 roles that do not have a name yet — bind each one to the model you want, and let the jury review
 pull requests as one consolidated verdict with inline findings.
 
-> **Status: the MVP is built (Phase 1b), and has not yet been run on a real GitHub App.** One reviewer reads a pull request on a model you choose, posts one review with
+> **Status: the MVP is built and ready for verification (Phase 1b); it has not yet been run on a real GitHub App, and gate G1 is not yet passed.** One reviewer reads a pull request on a model you choose, posts one review with
 > inline comments, and keeps a conversation on each finding; a web app shows the sessions, the reviewer, the providers, and the settings. Everything is tested against a fake GitHub and
 > scripted models in CI; **a first run on a clean machine with a real GitHub App and a real provider is the owner's next step** (see [`docs/delivery/status.md`](docs/delivery/status.md)).
 > To run it, start with the [operator guide](docs/operators/README.md). The product definition and the decisions the implementation follows are in [`docs/`](docs/). The proof of concept that inspired this
