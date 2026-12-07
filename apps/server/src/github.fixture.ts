@@ -1,6 +1,8 @@
 // Test-only: a fake GitHub for the `app` role's integration tests (WP 1-16b, WP 1-16c), the
 // `call` helper that can send `Host` (fetch cannot), and a booted instance claimed by its owner.
 import { createHash, createHmac, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { MasterKey } from '@jury-forge/crypto';
 import { REQUIRED_EVENTS, REQUIRED_PERMISSIONS } from '@jury-forge/domain';
@@ -241,6 +243,8 @@ export async function boot(
     tlsProbe: async () => ({ issued: true, issuer: 'Test CA', validTo: 'Jan 1 2100' }),
     dns: options.dns ?? { resolve4: async () => ['93.184.215.14'], resolve6: async () => [] },
     github: github.transport,
+    // No web build unless a test brings one: the tests must not depend on whether `apps/web/dist` exists here.
+    webRoot: join(tmpdir(), 'jury-forge-no-web-build'),
     ...(options.app ?? {}),
   });
   const token = /"setup_token":"(jfs_[^"]+)"/.exec(lines.join(''))?.[1] as string;
@@ -270,7 +274,7 @@ export async function boot(
 export async function claim(
   booted: Booted,
   options: { tlsFront?: boolean } = {},
-): Promise<{ cookie: string; csrf: string }> {
+): Promise<{ cookie: string; csrf: string; landed: string | undefined }> {
   const { setup, main, github, token } = booted;
   const origin = await setup('/setup/api/origin', {
     token,
@@ -309,5 +313,5 @@ export async function claim(
   const cookie = `__Host-jf_session=${session}`;
   const home = await main('/', { headers: { cookie } });
   const sessionCsrf = /name="csrf" value="([^"]+)"/.exec(home.body)?.[1] as string;
-  return { cookie, csrf: sessionCsrf };
+  return { cookie, csrf: sessionCsrf, landed: claimed.location };
 }

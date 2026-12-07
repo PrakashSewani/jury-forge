@@ -25,6 +25,12 @@ export const COMMANDS: readonly Command[] = [
     to: '/sessions',
   },
   {
+    id: 'setup',
+    label: 'Go to Setup',
+    keywords: ['install', 'github', 'webhook', 'checklist', 'first run'],
+    to: '/setup',
+  },
+  {
     id: 'providers',
     label: 'Go to Providers',
     keywords: ['models', 'keys', 'openai', 'anthropic', 'catalog'],

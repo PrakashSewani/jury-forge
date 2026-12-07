@@ -436,6 +436,9 @@ write-only, origin-bound, catalog fetched, `hasKey` only in responses. Setup add
   `claimed`.
 - A failure path that keeps nothing: no partial provider row, no key fragment in logs.
 
+*As built (WP 1-41):* stages 2 (the installation and the webhook check), 3 (after the claim), and 4 (a provider, its key, its catalog) can be done in the app at `/app/setup` and `/app/providers`. Stage 1 to the claim itself
+stays on the loopback `/setup` pages (Q-076). Stage 5 (the default jury and its binding) is not in the app yet: it arrives with the reviewer page (WP 1-43).
+
 ### Stage 5 — Default jury and binding
 
 - **Default jury:** in MVP, one built-in reviewer; in v1, the three built-in reviewers —

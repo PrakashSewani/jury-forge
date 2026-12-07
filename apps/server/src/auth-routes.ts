@@ -31,6 +31,8 @@ export function addAuthRoutes(
   app: FastifyInstance,
   auth: AuthPort,
   homeSetup?: (session: ActiveSession) => Promise<HomeSetup>,
+  /** Where a finished sign-in, re-authentication, or claim lands: the web app when this build has one (WP 1-41). */
+  landing = '/',
 ): void {
   app.get('/', async (request, reply) => {
     const token = readCookie(request, SESSION_COOKIE);
@@ -76,7 +78,7 @@ export function addAuthRoutes(
       sessionToken: readCookie(request, SESSION_COOKIE),
     });
     if (result.kind === 'reauthenticated') {
-      return reply.header('cache-control', 'no-store').redirect('/', 303);
+      return reply.header('cache-control', 'no-store').redirect(landing, 303);
     }
     if (result.kind === 'session') {
       return reply
@@ -85,7 +87,7 @@ export function addAuthRoutes(
           hostCookie(SESSION_COOKIE, result.sessionToken, SESSION_COOKIE_MAX_AGE_S),
         )
         .header('cache-control', 'no-store')
-        .redirect('/', 303);
+        .redirect(landing, 303);
     }
     reply.header('set-cookie', hostCookie(CLAIM_COOKIE, result.nonce, CLAIM_COOKIE_MAX_AGE_S));
     if (!wantsHtml(request)) {
@@ -131,7 +133,7 @@ export function addAuthRoutes(
         hostCookie(CLAIM_COOKIE, '', 0),
       ])
       .header('cache-control', 'no-store')
-      .redirect('/', 303);
+      .redirect(landing, 303);
   });
 
   app.post('/api/auth/logout', async (request, reply) => {

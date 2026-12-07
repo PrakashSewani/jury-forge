@@ -22,6 +22,7 @@ import { quietButtonClass } from './ui.tsx';
 export const NAV = [
   { to: '/', label: 'Overview' },
   { to: '/sessions', label: 'Sessions' },
+  { to: '/setup', label: 'Setup' },
   { to: '/providers', label: 'Providers' },
   { to: '/settings', label: 'Settings' },
 ] as const;

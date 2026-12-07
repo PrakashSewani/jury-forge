@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-39 merged (M1.5, the first review, is complete); WP 1-40 written; 1-41 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-40 merged (M1.5, the first review, is complete); WP 1-41 written; 1-42 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/ui-shell` (WP 1-40); it lands in `dev` through its pull request.
+**Branch:** `feat/setup-providers-ui` (WP 1-41); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 43 of 51 work packages are done after this PR; 8 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 44 of 51 work packages are done after this PR; 7 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-41, the setup and providers pages**: the setup wizard (origin, GitHub App, claim, provider, reviewer) and the provider catalog in the app, calling the existing `/setup/api/*` and
-`/api/v1/providers` endpoints; exit: a clean-machine run that is UI-only. The shell (layout, auth guard, error copy, palette, `api()` with the CSRF header, `ErrorState`, `Empty`, `Loading`) is ready for it. Then
-1-42 (sessions list and detail, with the feedback buttons), 1-43 (settings and the reviewer), 1-44 (the eval harness), 1-45 (fault injection), and the owner-only 1-46 to 1-48.
+**Next action:** **WP 1-42, the sessions list and detail**: the inbox of reviewed pull requests (filters), the session detail timeline (trigger, steps, findings, replies, resolution), the coverage panel, the cost strip, and
+the feedback buttons that call `POST /api/v1/findings/:id/feedback`. This needs read endpoints for sessions, turns, and findings, which do not exist yet (the data is all in the store); they come first, with tests, in the same
+work package. Then 1-43 (settings and the reviewer, which also gives the Setup page its reviewer step), 1-44 (the eval harness), 1-45 (fault injection), and the owner-only 1-46 to 1-48.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,13 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-41 setup and providers pages)
+
+- **Built:** the Providers page and the provider detail page (add, verify, refresh, enable, disable, remove, the model table, key replacement, every failure in words), the Setup page and the Overview's setup status (a checklist from
+  the installation, webhook, and provider reads), the fresh-sign-in hand-off, and a sign-in, re-authentication, or claim that lands on `/app/` when the build has the web app.
+- **Not yet:** the steps before the claim in the app (Q-076: they stay on `/setup`), a reviewer step (WP 1-43), sessions (1-42), settings (1-43).
+- **Open question:** Q-076.
 
 ### Landed this session (2026-12-07, WP 1-40 the UI shell)
 
@@ -1366,6 +1373,23 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-41 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck (the server and the web app), Biome, dependency rules (410 modules, 0 violations),
+  licences, 1500 unit tests, and 380 integration tests; `pnpm e2e`: 22 browser tests.
+- Unit: the add form's rules (a name; an address only for a kind with no fixed host; a key for every kind but local; bounds; a blank optional field left out of the request); the display of token counts, prices ("cost unknown"
+  rather than a made-up figure), and times; the refresh summary; the setup checklist (order, waiting, unknown, install-the-App, verify-a-provider); every provider failure code in words, with a retry only where it can help, and the
+  server's sentence not shown.
+- Integration: a claim lands on `/app/` when a web build is present, `/app/` is served without a session, and a missing asset is a 404 (and the existing sign-in tests are now independent of whether `apps/web/dist` exists).
+- Browser (`pnpm e2e`, now 22 tests, stable over three repeats): the add form (errors before any request, then a local provider added and checked, with the CSRF token and no key sent when none was typed); **a key is typed in a
+  password field, sent once, and never on the page, in its text or its markup**; a change needing a fresh sign-in says so and goes to GitHub; a failed check in words, without the code, the server's detail, or the key; disable, enable,
+  and remove (asking first); the model table; key replacement; a missing provider; 320 px with a table that scrolls inside itself and can be reached by keyboard; the Setup checklist and both of its controls; the App not installed;
+  GitHub not answering ("unknown"); each axe-clean, with no console error or CSP violation.
+- **Found by the accessibility run and fixed:** a scrollable table was not keyboard reachable; a button's accessible name did not contain its visible text. **Found by the browser tests:** a check's summary was lost when the form that
+  started it closed.
+- **Two deliberate breaks each failed the right tests:** the key field as plain text (the key test); no kind needing a key (two unit tests). Restored.
+- **Not verified:** a clean-machine run through the UI (WP 1-46, the owner's); a real provider; a real fresh sign-in round trip with GitHub.
 
 **WP 1-40 locally (2026-12-07):**
 

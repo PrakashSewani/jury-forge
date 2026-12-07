@@ -2,6 +2,9 @@
 // PostgreSQL 17. GitHub is the fixture's fake transport, which checks the PKCE verifier against
 // the challenge.
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { MasterKey } from '@jury-forge/crypto';
 import { migrate } from '@jury-forge/store';
@@ -12,8 +15,10 @@ import { startApp } from './app.ts';
 import type { RoleEnv } from './env.ts';
 import {
   APP,
+  boot,
   CLIENT_SECRET,
   call,
+  claim,
   cookieFrom,
   FakeGithub,
   HOST,
@@ -85,6 +90,8 @@ describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)
       tlsProbe: async () => ({ issued: true, issuer: 'Test CA', validTo: 'Jan 1 2100' }),
       dns: { resolve4: async () => ['93.184.215.14'], resolve6: async () => [] },
       github: github.transport,
+      // No web build: the sign-in lands on the server's own page whether or not apps/web/dist exists here.
+      webRoot: join(tmpdir(), 'jury-forge-no-web-build'),
     });
     const token = /"setup_token":"(jfs_[^"]+)"/.exec(lines.join(''))?.[1] as string;
     const setup = (path: string, body: unknown) =>
@@ -300,6 +307,27 @@ describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)
       ).toBe(true);
     } finally {
       await app.stop();
+    }
+  });
+
+  it('lands a finished sign-in on the web app when this build has one, and serves it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jf-web-'));
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'index.html'), '<!doctype html><title>Jury Forge</title>');
+    writeFileSync(join(root, 'assets', 'index-abc.js'), 'export {}');
+    const booted = await boot(await migratedDatabase('wp141_landing'), { app: { webRoot: root } });
+    try {
+      const claimed = await claim(booted);
+      expect(claimed.landed).toBe('/app/');
+      const page = await booted.main('/app/providers');
+      expect(page.status).toBe(200);
+      expect(page.body).toContain('<title>Jury Forge</title>');
+      // The app is served without a session: the page asks the API who is signed in.
+      expect((await booted.main('/app/assets/index-abc.js')).status).toBe(200);
+      expect((await booted.main('/app/assets/missing.js')).status).toBe(404);
+    } finally {
+      await booted.app.stop();
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

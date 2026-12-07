@@ -66,7 +66,7 @@ import {
 } from './setup-pages.ts';
 import { SetupProblem, type SetupService, type SetupStatus } from './setup-service.ts';
 import type { TrustedProxies } from './trusted-proxies.ts';
-import { addWebRoutes, type WebAssets } from './web-static.ts';
+import { addWebRoutes, WEB_BASE, type WebAssets } from './web-static.ts';
 
 export const APP_PORT = 3000;
 
@@ -220,7 +220,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
             ]);
             return { installations, webhook, origin: originView };
           };
-    addAuthRoutes(app, auth, homeSetup);
+    addAuthRoutes(app, auth, homeSetup, options.web == null ? '/' : `${WEB_BASE}/`);
     if (github !== undefined) addGithubSetupRoutes(app, auth, github);
     if (originMove !== undefined) addOriginMoveRoutes(app, auth, originMove);
     if (providers !== undefined) addProviderRoutes(app, providers);

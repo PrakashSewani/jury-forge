@@ -30,7 +30,7 @@ describe('describeProblem', () => {
     expect(
       describeProblem({
         status: 422,
-        code: 'origin_invalid',
+        code: 'unlisted_problem',
         detail: 'The origin must be https://<host>.',
       }).body,
     ).toBe('The origin must be https://<host>.');
@@ -114,5 +114,25 @@ describe('problemFrom', () => {
       expect(problemFrom(500, body).code).toBe('unreadable');
     }
     expect(problemFrom(500, { detail: 'x' }).code).toBe('unreadable');
+  });
+});
+
+describe('the provider failures', () => {
+  it('turns every provider code into words, with a retry only where trying again can help', () => {
+    expect(
+      describeProblem({ status: 422, code: 'provider_auth_failed', detail: 'HTTP 401 from api.x' }),
+    ).toMatchObject({
+      title: 'The provider refused the key',
+      action: 'none',
+    });
+    expect(describeProblem({ status: 502, code: 'provider_unreachable' }).action).toBe('retry');
+    expect(describeProblem({ status: 409, code: 'provider_name_taken' }).title).toBe(
+      'That name is taken',
+    );
+    // The server's own sentence about it is not shown: the words above are.
+    expect(
+      describeProblem({ status: 422, code: 'provider_auth_failed', detail: 'HTTP 401 from api.x' })
+        .body,
+    ).not.toContain('api.x');
   });
 });
