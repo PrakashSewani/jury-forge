@@ -31,6 +31,7 @@ where to look, which commands work, and the conventions and traps found while bu
 | Integration tests | `npx vitest run --project integration <file>` (needs Docker; starts PostgreSQL 17) |
 | Regenerate DB types | `npx vitest run --project integration -u packages/store/src/db.generated.int.test.ts` |
 | A model server with no key | `node scripts/dev-stub.ts` (`pnpm dev:stub`; `STUB_PORT`, `STUB_KEY`): scripted OpenAI and Messages answers, valid for any schema; `startStubProvider` in `@jury-forge/testkit` for tests |
+| Web app | `npx --yes pnpm@12.4.2 --filter @jury-forge/web build` (to `apps/web/dist`), then `npx --yes pnpm@12.4.2 e2e` (Playwright + axe against it; first run: `pnpm --filter @jury-forge/web exec playwright install chromium`). `apps/web` has its own `tsconfig.json` (DOM, JSX) and the root `typecheck` runs both. |
 | Image | `docker build -t jury-forge:local .`; the unpacked root filesystem must stay under 250,000,000 bytes |
 
 Capture `check`'s exit code with `cmd > log 2>&1; echo $?`: a pipe hides it.
@@ -41,7 +42,7 @@ Capture `check`'s exit code with `cmd > log 2>&1; echo $?`: a pipe hides it.
 `crypto` (envelope encryption, tokens), `gateway` (egress, provider catalog, the AI SDK and the
 capability probe), `store` (Kysely repositories, migrations, the queue adapter), `pipeline` (the turn
 runner), `forge` (GitHub adapter, later), `parsing`, `testkit`. `apps/server` has the roles `app`,
-`worker`, `migrate`, and `doctor`. Import boundaries are enforced by `.dependency-cruiser.cjs`.
+`worker`, `migrate`, and `doctor`. `apps/web` is the React SPA the app serves under `/app/` (`apps/server/src/web-static.ts`; the image holds the build in `web/` beside `dist/`). Import boundaries are enforced by `.dependency-cruiser.cjs`.
 
 ## Conventions
 
@@ -68,6 +69,10 @@ runner), `forge` (GitHub adapter, later), `parsing`, `testkit`. `apps/server` ha
 - The SDK's own errors carry request and response bodies. Classify by status and class, never by body.
 - The `image (linux/arm64)` job's `doctor` check for `api.github.com` failed on a runner network blip twice (PRs #36 and #43) and
   passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.
+- `publish-job.int.test.ts` ("runs one installation’s jobs one at a time, a second apart…") failed once on a loaded CI runner on a
+  timing assertion (PR #52, 1988 ms against 2700 ms) and passed on rerun. Rerun the failed job once and note it; do not "fix" it blindly.
+- The web app runs under a strict CSP (no inline script or style, no external origin): do not add a library that injects a `<style>` tag
+  (Radix's dialog does; the shell uses the native `<dialog>`), and keep the browser tests free of console errors, which they assert.
 - Do not change the agent's own permissions or settings (`.claude/settings*.json`) without the owner
   asking for exactly that.
 - Commit and push only when asked. The flow is a branch, a PR into `dev`, every CI job green, then a

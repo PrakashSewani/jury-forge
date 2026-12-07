@@ -216,6 +216,8 @@ describe.runIf(runtime)('owner claim and sign-in through the app role (WP 1-16b)
 
       const me = await main('/api/auth/session', { headers: { cookie: sessionCookie } });
       expect(me.json()).toEqual({
+        // The CSRF token the web app sends with a change: bound to this session, never cached.
+        csrf: expect.stringMatching(/^[A-Za-z0-9_-]{20,}$/),
         user: { login: 'octocat', name: 'The Octocat', avatar_url: null, github_id: 583231 },
       });
       expect((await main('/api/auth/session')).status).toBe(401);

@@ -22,5 +22,5 @@
     "noEmit": true
   },
   "include": ["apps/*/src", "packages/*/src", "scripts", "*.config.ts"],
-  "exclude": ["scripts/fixtures"]
+  "exclude": ["scripts/fixtures", "apps/web"]
 }

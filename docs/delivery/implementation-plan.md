@@ -629,6 +629,13 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-40 is written** (WP 1-39 merged in PR #52).
+- **Built:** the UI shell and what serves it: `apps/web` (tokens, layout, auth guard, error taxonomy, command palette, the four states), the static handler under a strict CSP, the CSRF token in the session
+  response, the image's `web/`, and a CI job for the browser tests.
+- **The exit:** a Playwright smoke and an axe run, clean in both themes and at 320 px, with no console error or CSP violation. **Deviations recorded (Q-075):** native `<dialog>` instead of Radix (CSP), and axe-core as a
+  dev-only MPL-2.0 licence exception.
+- **Carried forward:** WP 1-41 (setup and providers pages), 1-42 (sessions), 1-43 (settings and the reviewer), 1-44 to 1-45, and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-39 is written** (WP 1-38 merged in PR #51).
 - **Built:** push handling, basic: the session moves to a new generation on a new head (idempotent, audited), the turns of older generations are stopped, the old head's Check Run is completed as cancelled.
 - **The exit:** a stale turn never publishes, shown end to end with a model call held open across a push. **Deviation recorded (Q-074):** findings are not marked `needs_recheck`; ADR-0024 §5 replaced that with

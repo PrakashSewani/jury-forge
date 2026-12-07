@@ -323,6 +323,11 @@ A reason is a person's text: it is stored and shown as data, never given to a mo
 also stops the turns in their own records, so nothing is left reading as running that will never finish. Handling a push is idempotent and audited, and it only reads the intent's own repository and pull request number
 against the instance's installations, so a delivery for another installation touches nothing.
 
+*As built (WP 1-40, T-01, T-05):* **the web app runs under a policy that allows nothing but itself**: scripts, styles, images, fonts, and connections only from its own origin, no inline script or style (so no
+injected markup can run), no framing, no external origin (the UI loads no avatar or font from anywhere, so opening it tells no third party anything). The static handler answers from a fixed map of the build, never from a path
+it joins, so a traversal has nothing to reach. **The CSRF token is returned by the session endpoint** to the holder of that session, only, never cached, and kept by the page in memory, not storage. A response with a problem is
+shown in words and never with its code, and never with a 5xx's detail. The browser tests fail on any console error, which includes a CSP violation.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

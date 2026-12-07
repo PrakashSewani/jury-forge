@@ -118,6 +118,19 @@ The full 8-step studio (capabilities, knowledge, tools, availability, approval) 
 - Command palette (Cmd/Ctrl+K) for navigation and actions.
 - Sticky save bars and unsaved-changes guards.
 
+*As built (WP 1-40, 2026-12-07, the shell):* `apps/web` is a React 19 + Vite 8 SPA with TanStack Router and Query and Tailwind 4, served by the `app` under **`/app/`** from files read once into a map
+(`web-static.ts`: a request is answered from the map only, so no path can reach outside the build; a path with an extension that is not in the build is a 404, any other is the app's index page) under a strict CSP
+(`default-src 'none'`, scripts, styles, images, fonts, and connections from the app's own origin only; no inline script or style; no external origin, so no avatar images). **Built:** semantic tokens with dark first and a
+light and a system choice (kept in this browser; the theme is set by a separate module, not an inline script); the layout (a sidebar at `lg`, a top bar and a slide-over below it, a skip link, landmarks, focus moved to the
+page heading after every navigation but the first page of a visit, targets of at least 44 px, reduced motion); the **auth guard** (`GET /api/auth/session`: signed out shows only the sign-in page; the response now also
+carries the session's CSRF token, held in memory and sent as `x-csrf-token` on a change); the **error taxonomy** (`errors.ts`: a problem becomes a title, words, and an action; **no machine code is ever shown**, which a
+property test asserts, and a server sentence is shown only for a client error that carries no code); the **command palette** (Cmd/Ctrl+K: navigation, switch theme, sign out); and the four states (loading, empty, error,
+data) as shared pieces. The modals (palette, slide-over) use the platform's `<dialog>`, because a library dialog injects a style tag the CSP forbids (ADR-0026 names Radix; this is Q-075). The Overview shows who is signed in;
+Sessions, Providers, and Settings are routes with an honest empty state until WP 1-41 to 1-43 fill them; Reviewers, Repositories, Audit, Memory, Egress preview, and Scorecard are not routes yet. **Verified by
+`pnpm e2e`** (Playwright, against the real static handler and its CSP, with the API answered by the tests): the sign-in page, every route, the palette (open, filter, go, empty, close), the theme (switch and remember), the
+skip link, 320 px (no sideways scroll, the menu, 44 px targets), the not-found page, and the failures (a 500 shown in words and without the code or the server's detail, an unreachable server, an unreadable answer, and retry), each
+**axe-clean in dark and light** and with **no console error or CSP violation**. The old server-rendered `/setup` pages remain until WP 1-41 moves setup into the app.
+
 ## Deferred beyond v1
 
 - Capability registry, `jury:cap:*` labels, SME/admin/viewer/auditor roles.

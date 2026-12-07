@@ -64,6 +64,7 @@ The bootstrap surface is never exposed publicly.
 | OAuth **callback** | `GET {ORIGIN}/api/auth/github/callback` | Yes — login and first-owner claim |
 | OAuth **start** | `GET {ORIGIN}/api/auth/github` | Sign-in after the claim, linked by `GET /`. The claim starts on the loopback listener instead (`POST /setup/api/claim`, WP 1-16b). |
 | Claim confirmation | `POST {ORIGIN}/api/auth/github/claim` | The claim's last step, after the callback (WP 1-16b) |
+| The web app | `GET {ORIGIN}/app/*` | The built SPA (WP 1-40), from `web/` beside `dist/` in the image; client routes get the index page; strict CSP; no sign-in needed to load it (the page asks `GET /api/auth/session`) |
 | Session and sign-out | `GET {ORIGIN}/api/auth/session`, `POST {ORIGIN}/api/auth/logout` | WP 1-16b |
 | Owner's GitHub steps | `GET {ORIGIN}/api/setup/installations`, `POST {ORIGIN}/api/setup/installation`, `GET`/`POST {ORIGIN}/api/setup/webhook-test` | After the claim, owner session only (WP 1-16c) |
 | Providers | `GET`/`POST {ORIGIN}/api/v1/providers`, `GET`/`PATCH`/`DELETE …/:id`, `GET …/:id/models`, `POST …/:id/verify`, `POST …/:id/refresh` | Owner session only; a change also needs the exact Origin and the CSRF token (`csrf` in the body or `x-csrf-token`). Adding a provider, replacing its key, and deleting it also need a re-authentication from the last 5 minutes (WP 1-19-2). Bodies are JSON, at most 8 KiB. |

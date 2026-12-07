@@ -104,6 +104,26 @@ jobs:
           docker tag jury-forge:ci jury-forge:local
           scripts/compose-smoke-test.sh
 
+  web:
+    name: web smoke + accessibility (chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # WP 1-40: the built web app, served by the app's own static handler under its content security policy,
+      # with the API answered by the tests: a smoke run and an axe run in both themes, at 320 px and wide.
+      - run: pnpm --filter @jury-forge/web build
+      - run: pnpm --filter @jury-forge/web exec playwright install --with-deps chromium
+      - run: pnpm e2e
+
   typescript-5:
     name: typecheck (TypeScript 5.x fallback)
     runs-on: ubuntu-24.04

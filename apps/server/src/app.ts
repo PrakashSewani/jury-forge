@@ -6,6 +6,7 @@
 // it, the owner picks the installation and runs the webhook self-test (WP 1-16c).
 
 import { hostname, networkInterfaces } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import type { Egress, EgressRule, Resolve } from '@jury-forge/gateway';
 import {
   checkReadiness,
@@ -37,6 +38,7 @@ import { SetupService } from './setup-service.ts';
 import { issueTokenAtStart } from './setup-token.ts';
 import { waitForSignal } from './shutdown.ts';
 import { createTlsProbe, type TlsProbe } from './tls-probe.ts';
+import { loadWebAssets, type WebAssets } from './web-static.ts';
 import { WebhookIngest } from './webhook-ingest.ts';
 
 export interface RunningApp {
@@ -65,6 +67,24 @@ export interface StartAppOptions {
   providerResolve?: Resolve;
   /** Calls that may reach a provider (and probes that may start) each minute; tests raise it. */
   providerBurst?: number;
+  /** Where the built web app is; defaults to `web/` beside `dist/` in the image, or the repository's build. */
+  webRoot?: string;
+}
+
+/**
+ * The built web app (WP 1-40): `web/` next to `dist/` in the image, else the repository's own build when run from
+ * source. Null when there is none; the app then says so at /app/ and the setup pages still work.
+ */
+function webAssetsFor(webRoot: string | undefined): WebAssets | null {
+  const candidates =
+    webRoot === undefined
+      ? ['../web', '../../web/dist'].map((path) => fileURLToPath(new URL(path, import.meta.url)))
+      : [webRoot];
+  for (const candidate of candidates) {
+    const assets = loadWebAssets(candidate);
+    if (assets !== null) return assets;
+  }
+  return null;
 }
 
 export async function startApp(options: StartAppOptions): Promise<RunningApp> {
@@ -162,6 +182,7 @@ export async function startApp(options: StartAppOptions): Promise<RunningApp> {
     github: githubSetup,
     originMove: mover,
     trustedProxies: env.trustedProxies,
+    web: webAssetsFor(options.webRoot),
     readiness: async (): Promise<AppComponents> => {
       const components = await checkReadiness(store, {
         onError: (component, error) =>

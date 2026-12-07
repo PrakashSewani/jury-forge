@@ -47,11 +47,15 @@ export function addAuthRoutes(
   });
 
   app.get('/api/auth/session', async (request, reply) => {
-    const session = await auth.session(readCookie(request, SESSION_COOKIE));
+    const token = readCookie(request, SESSION_COOKIE);
+    const session = await auth.session(token);
     reply.header('cache-control', 'no-store');
     if (session === null) return reply.code(401).send({ code: 'not_signed_in' });
     const { user } = session;
     return reply.send({
+      // The token a change must send as `x-csrf-token` (the same value the home page carries). Only the
+      // holder of this session sees it, and the answer is never cached.
+      csrf: token === undefined ? undefined : auth.csrfForSession(token),
       user: {
         login: user.login,
         name: user.name,
