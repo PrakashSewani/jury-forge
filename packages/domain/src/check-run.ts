@@ -49,7 +49,7 @@ export function failureText(reason: string): { what: string; remedy: string } {
   const known: Record<string, { what: string; remedy: string }> = {
     provider_auth_failed: {
       what: 'The model provider refused the key.',
-      remedy: 'Check the provider key in Settings, then request the review again.',
+      remedy: 'Check the provider key on the Providers page, then request the review again.',
     },
     provider_rate_limited: {
       what: 'The model provider is limiting requests.',
@@ -66,7 +66,7 @@ export function failureText(reason: string): { what: string; remedy: string } {
     },
     provider_provider_rejected: {
       what: 'The provider did not accept the request for this model.',
-      remedy: 'Check the reviewer’s model in Settings, then request the review again.',
+      remedy: 'Check the reviewer’s model on the Reviewer page, then request the review again.',
     },
     provider_egress_refused: {
       what: 'This instance’s network rules blocked the provider.',
@@ -116,7 +116,8 @@ export function failureText(reason: string): { what: string; remedy: string } {
     },
     no_reviewer: {
       what: 'No reviewer could run for this review.',
-      remedy: 'Open the session to see why, fix it in Settings, then request the review again.',
+      remedy:
+        'Open the session to see why, fix it on the Reviewer page, then request the review again.',
     },
     plan_without_fetch: {
       what: 'The review could not read the pull request.',
@@ -182,11 +183,11 @@ export function failureText(reason: string): { what: string; remedy: string } {
 
 const FALLBACK_TEXT: Record<Fallback, string> = {
   no_bindings:
-    'No reviewer is bound to this repository. Bind a reviewer in Settings, then request the review again.',
+    'No reviewer is set up yet. Choose the reviewer’s model on the Reviewer page, then request the review again.',
   required_unavailable:
-    'A required reviewer cannot run, so no review was started. Open the session to see which one and why, fix it in Settings, then request the review again.',
+    'A required reviewer cannot run, so no review was started. Open the session to see which one and why, fix it on the Reviewer page, then request the review again.',
   none_runnable:
-    'None of the bound reviewers can run, so no review was started. Open the session to see why, fix it in Settings, then request the review again.',
+    'The reviewer cannot run, so no review was started. Open the session to see why (its model may need its capability check on the Reviewer page), then request the review again.',
 };
 
 const CANCEL_TEXT: Record<CancelReason, (actor?: string) => string> = {

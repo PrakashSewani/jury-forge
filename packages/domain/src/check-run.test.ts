@@ -95,7 +95,9 @@ describe('the Check Run at each phase (§1)', () => {
         conclusion: 'action_required',
         title: 'Jury Forge: configuration needed',
       });
-      expect(view.summary).toMatch(/Settings/);
+      // It says where to fix it (the pages that exist), never a page or a step that does not.
+      expect(view.summary).toMatch(/Reviewer page/);
+      expect(view.summary).not.toMatch(/Settings|[Bb]ind/);
     }
   });
 

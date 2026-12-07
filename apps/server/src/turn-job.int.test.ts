@@ -673,7 +673,7 @@ describe.runIf(runtime)('a review, from request to published (WP 1-34)', () => {
         output: { title: 'Jury Forge: review failed' },
       });
       expect(check(w).output.summary).toBe(
-        'The model provider refused the key. Check the provider key in Settings, then request the review again.',
+        'The model provider refused the key. Check the provider key on the Providers page, then request the review again.',
       );
     } finally {
       await w.stop();

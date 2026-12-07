@@ -78,6 +78,10 @@ written to be read by humans and agents. Start at the layer you need; do not rea
 - [`architecture/deployment.md`](architecture/deployment.md) — supported deployment models.
 - [`architecture/runbooks/`](architecture/runbooks/) — operational procedures (index).
 
+### Running it
+
+- [`operators/README.md`](operators/README.md) — the operator guide: [install](operators/install.md), [first run](operators/first-run.md), [everyday use](operators/everyday-use.md), [troubleshooting](operators/troubleshooting.md), the [`doctor` reference](operators/doctor.md), and [security notes](operators/security-notes.md).
+
 ### 5. Delivery
 
 - [`delivery/roadmap.md`](delivery/roadmap.md) — phases and milestones.
