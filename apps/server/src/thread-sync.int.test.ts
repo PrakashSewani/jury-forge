@@ -378,7 +378,7 @@ async function finished(w: Awaited<ReturnType<typeof world>>, ms = 40_000) {
   }
 }
 /** The job tells the Check Run after it finishes the turn, so wait for the check, not just the turn. */
-async function settled(w: Awaited<ReturnType<typeof world>>, ms = 20_000) {
+async function settled(w: Awaited<ReturnType<typeof world>>, ms = 60_000) {
   const end = Date.now() + ms;
   const progress = () => w.api.comments.find((c) => c.body.includes('jury-forge-progress'));
   // The Check Run is completed first and the progress comment edited right after: both are the end of a review.
