@@ -457,7 +457,9 @@ describe.runIf(runtime)('the Check Run lifecycle (WP 1-27)', () => {
         conclusion: 'action_required',
         output: { title: 'Jury Forge: configuration needed' },
       });
-      expect(summaryOf(w.api.checkRuns[0])).toMatch(/Bind a reviewer in Settings/);
+      expect(summaryOf(w.api.checkRuns[0])).toMatch(
+        /Choose the reviewer’s model on the Reviewer page/,
+      );
       expect(w.api.comments).toHaveLength(1);
       expect(w.api.comments[0]?.body).toContain('## Jury Forge needs configuration');
       expect(

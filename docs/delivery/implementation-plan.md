@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-47 is written** (WP 1-45 merged in PR #58). **The MVP is built.**
+- **Written:** `docs/operators/` (overview, install and upgrade and backup, first run, everyday use, troubleshooting, the `doctor` reference, security notes), from the code as it is, marked v0, with each step a real run must confirm marked.
+- **The exit:** "docs reviewed against the real run": reviewed against the code and the CI-exercised install path; the real run is WP 1-46, the owner's. **Recorded (Q-081).**
+- **Remaining, both the owner's:** WP 1-46 (the clean-machine install test) and WP 1-48 (the G1 review and sign-off).
+
 **Progress (2026-12-07): WP 1-45 is written** (WP 1-44 merged in PR #57).
 - **Built:** the fault table: duplicate, crash (after each of six steps and in the model call), publish-then-fail, cancel, superseded generation, exhausted retries, lost webhook, each through the real stack and each ending in one checked state.
 - **The exit:** "all pass". **Found and fixed two real bugs** on the way (a check left in progress after a push; two concurrent admissions of one delivery). **Recorded (Q-080):** cancel by label removal, ending early on close or merge, and archiving a session are not built.

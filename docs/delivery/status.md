@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-44 merged (M1.5, the first review, is complete); WP 1-45 written; 1-46 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-45 merged (M1.5, the first review, is complete); WP 1-47 written; 1-46 and 1-48 are the owner's)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,21 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/fault-injection` (WP 1-45); it lands in `dev` through its pull request.
+**Branch:** `docs/operator-guide` (WP 1-47); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 48 of 51 work packages are done after this PR; 3 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 49 of 51 work packages are done after this PR; 2 remain, both the owner's (1-46 and 1-48). The MVP is built.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-47, operator docs v0** (I can write it now; the owner reviews it against a real run in 1-46): install, setup, troubleshooting, the security notes an operator needs, and a reference of what `doctor` checks and says. It should be written from the
-code and the real commands as they are now, checked line by line against `doctor`'s output and the compose file, and mark the parts only a real GitHub App and provider can confirm. **1-46 (the clean-machine install test) and 1-48 (the G1 sign-off) are the owner's.** With 1-47 done the MVP is
-**built**; what remains is yours: a real GitHub App on a test repository, a provider key, and a pull request, then the review of the app that you asked for.
+**Next action: yours.** The MVP is built. What remains is the real world, which only you can supply:
+
+1. **A first run on a clean machine** (WP 1-46): follow [`docs/operators/`](../operators/README.md) from `sudo ./jury-forge init` to a first review, with a **real GitHub App** on a test repository and **a real provider key**. Write down what is wrong or unclear in the guide, the timings, and anything that fails; I will fix it. The
+   guide marks each step that only that run can confirm.
+2. **Review the app** (you said you would): the pages are Overview, Sessions, Setup, Providers, Reviewer, Settings.
+3. **Decide the open questions** that change behaviour (Q-053 to Q-081). The ones most worth your time first: **Q-080** (cancel is partly built: removing the label does not cancel, and a session is not archived on close or merge), **Q-077** (the session page has no reply or resolve actions), **Q-078** (one reviewer; a repository nobody bound uses it),
+   **Q-076** (the steps before the claim stay on the loopback pages).
+4. **G1 sign-off** (WP 1-48): tick the rows of the gate with links, tag `v0.1.0-mvp`, and sign.
+
+When you give me what you find in step 1, I fix it package by package as before.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +46,15 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-47 operator guide)
+
+- **Written:** `docs/operators/`: the [overview and what is not built](../operators/README.md), [install, upgrade, back up and restore](../operators/install.md), the [first run](../operators/first-run.md) from a running stack to a first review, [everyday use](../operators/everyday-use.md),
+  [troubleshooting](../operators/troubleshooting.md) (a symptom, what it means, what to do), the [`doctor` reference](../operators/doctor.md) (every check, taken from the code), and the [security notes](../operators/security-notes.md) (what leaves your perimeter, what is stored and how, who can do what, what to protect).
+  The README's stale "no runnable product" status is corrected.
+- **Writing it found a wording bug, fixed:** the Check Run told people to "bind a reviewer in Settings" and to fix the provider key "in Settings"; the MVP has no binding, and those are the Reviewer and Providers pages.
+- **Marked honestly:** the guide is **v0**: written from the code, the install path is what CI's smoke test runs, and every step only a real GitHub App or provider can confirm says *(not yet confirmed on a real run)*. Upgrade, backup, and restore are the manual procedures they are (those commands are not built).
+- **Open question:** Q-081.
 
 ### Landed this session (2026-12-07, WP 1-45 fault injection)
 
@@ -1403,6 +1419,15 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-47 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (449 modules, 0 violations), licences, 1572 unit tests, and 432 integration tests (56 files).
+- **Checked against the code, not the other way round:** each command in the guide is one `deploy/jury-forge` accepts (`init`, `init --freeze-origin`, `setup token`, `setup domain [--front]`, `doctor`); the ports, the secret files, their owners and modes, the services and their order, the `.env` variables, and the `postgres` user and database are from `compose.yaml` and the script;
+  the setup token's lifetime and pause are `BOOTSTRAP_TOKEN_TTL_MS` and `PAUSE_WINDOW_MS`/`PAUSE_FAILURES`; the App's permissions and events are `REQUIRED_PERMISSIONS` and `REQUIRED_EVENTS`; the label is `REVIEW_LABEL`; the `doctor` reference lists every check in `doctor.ts` and the host script; the failure sentences are the Check Run's own.
+- **A fact the guide had to get right and the code settled:** a pull request opening does **not** create a Check Run or start a review (`pr_opened` only records the repository); only the `jury:pr-review` label does, and a push does not start one either, so a new commit needs the label removed and added again.
+- Every relative link and every path the new pages name was checked to exist (a script, below).
+- **Not verified:** any of it on a clean machine with a real GitHub App and provider (WP 1-46, the owner's); the manual backup and restore commands (no restore drill has been run); how the GitHub pages look today.
 
 **WP 1-45 locally (2026-12-07):**
 
