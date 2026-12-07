@@ -377,6 +377,11 @@ export function turnJobHandler(deps: TurnJobDeps): JobHandler<TurnJobPayload> {
         });
       } else if (row?.status === 'failed' || row?.status === 'budget_stopped') {
         await report(failedPhase(row.stop_reason));
+      } else if (row?.status === 'superseded' && row.stop_reason === 'generation_moved') {
+        // A push stops the turn and the push handler tells the Check Run, but this job may have announced a later phase
+        // after that: its own last word is the cancellation, so the check is never left in progress. (A turn folded into
+        // a newer one, `coalesced`, says nothing: the newer turn owns the check.)
+        await report({ phase: 'cancelled', by: 'pr_pushed' });
       }
     } catch (error) {
       // A retry is pending, or the attempts are spent: the turn's status says which.

@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-43 merged (M1.5, the first review, is complete); WP 1-44 written; 1-45 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-44 merged (M1.5, the first review, is complete); WP 1-45 written; 1-46 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/eval-harness` (WP 1-44); it lands in `dev` through its pull request.
+**Branch:** `feat/fault-injection` (WP 1-45); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 47 of 51 work packages are done after this PR; 4 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 48 of 51 work packages are done after this PR; 3 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-45, fault injection**: the failure cases of the plan's row, each through the real queue, runner, and adapter on PostgreSQL 17: a duplicate delivery, a worker that crashes (between steps and inside one), a publish that succeeds and then the worker dies, a cancel
-(label removed, pull request closed), and a superseded generation. Many are already covered one by one in earlier packages (retry after a lost worker posts nothing twice; a push stops a stale turn); this package puts them in one table and proves each ends in a known state, with nothing posted
-twice and nothing left running. Then the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (the G1 sign-off).
+**Next action:** **WP 1-47, operator docs v0** (I can write it now; the owner reviews it against a real run in 1-46): install, setup, troubleshooting, the security notes an operator needs, and a reference of what `doctor` checks and says. It should be written from the
+code and the real commands as they are now, checked line by line against `doctor`'s output and the compose file, and mark the parts only a real GitHub App and provider can confirm. **1-46 (the clean-machine install test) and 1-48 (the G1 sign-off) are the owner's.** With 1-47 done the MVP is
+**built**; what remains is yours: a real GitHub App on a test repository, a provider key, and a pull request, then the review of the app that you asked for.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,14 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-45 fault injection)
+
+- **Built:** one table of faults through the real queue, runner, and adapter: a duplicate request and job, two workers at once, a crash after each of the six steps, a failed model call, an exhausted retry, **a publish that succeeds and whose answer is lost**, a closed pull request, a push at each step and during an announcement, a lost webhook,
+  and a push then a new request. Each ends in the same checked state. The fake GitHub can now apply a write and then fail it (`afterApply`) and hold a request (`delay`).
+- **Found and fixed two real bugs:** a Check Run a late announcement could leave in progress after a push; two concurrent admissions of one delivery making two turns (a second review of one head).
+- **Not yet:** a cancel by removing the label, ending a review when the pull request closes, archiving a session (Q-080).
+- **Open question:** Q-080.
 
 ### Landed this session (2026-12-07, WP 1-44 eval harness v0)
 
@@ -1395,6 +1403,16 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-45 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck, Biome, dependency rules (449 modules, 0 violations), licences, 1572 unit tests, and 432 integration tests (56 files).
+- `fault-injection.int.test.ts`: 21 tests, stable over repeated runs (PostgreSQL 17, the real queue, runner, and adapter, the fake GitHub, a scripted model): duplicates (a delivery twice; two at once; a job again and again after it ended); a worker lost after each of **fetch, plan, prompt, juror, ground, publish** (the model asked twice only after a loss
+  right after it was asked); a model call that fails once; **retries exhausted** (the turn `failed`, the check says so, the model never asked, nothing left running); **publish succeeds and the answer is lost** (the retry finds the review, posts nothing, ties the findings to the comments GitHub made); a pull request closed mid-review; a push after each of
+  fetch, plan, prompt, juror, and ground; **a push during an announcement still in flight**; a push, then asked again; a push GitHub never told us about. Each case ends in the same state: every turn ended; reviews on the host as expected and never two; each finding recorded once; one coverage manifest per review; at most one progress comment and one Check Run, completed.
+- **Two real bugs found and fixed** (see the table in `job-pipeline.md`): a late "reviewing" reopened a check the push had cancelled, leaving it in progress; two concurrent admissions of one delivery each made a turn.
+- **Deliberate breaks, each caught:** the job not ending a superseded check (the in-flight announcement test, **after I found the first version of that test passed without the fix, because it looked before the late write landed, and made it wait for the host to go quiet**); concurrent admissions not serialised; the publish step not looking for its earlier review (two tests); a recorded step run again (three tests).
+- **Not verified:** the same faults against the real GitHub (the fake applies and fails as modelled); a real worker process killed with SIGKILL through the whole review path (the queue's own tests kill one).
 
 **WP 1-44 locally (2026-12-07):**
 

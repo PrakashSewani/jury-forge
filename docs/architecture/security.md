@@ -344,6 +344,9 @@ shorter retention never affects what is already kept and a longer one never keep
 *As built (WP 1-44, T-01, T-02, T-05):* **the output controls of the review are regression-tested as invariants**: an eval of 25 labelled fixtures (hostile descriptions, rules files, diffs, and model answers among them) runs on every change to the code, and checks on everything it would publish that nothing notifies a person,
 nothing is markup or a link, no marker is forged, every comment is on code in the change with evidence that is really there, a partial review never reads as clean, and the prompt keeps untrusted text in its blocks. A change that weakens any of these fails `pnpm check`. **What it does not and cannot cover** is written down as known limits: a wrong claim about real code, and a model steered into silence.
 
+*As built (WP 1-45, T-05, T-06):* **a review is posted at most once whatever fails**: the table in `job-pipeline.md` (duplicates, a crash after any step, a publish whose answer is lost, a cancel, a superseded generation, exhausted retries) is a test, and every case ends in the same checked state (one review at most,
+findings recorded once each, a completed Check Run, no turn left running). It found and fixed two faults that bore on trust: a Check Run that a late announcement could leave in progress after a push, and two concurrent admissions of one delivery that could each have posted a review.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

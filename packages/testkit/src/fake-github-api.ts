@@ -70,6 +70,20 @@ export interface FakeFailure {
   body?: unknown;
   /** How many requests it fails; default every one. */
   times?: number;
+  /**
+   * The request is applied first and the failure is what is answered: a write that went through whose reply was lost, so
+   * the caller sees an error for something that happened. Default: the request is refused and nothing changes.
+   */
+  afterApply?: boolean;
+}
+
+export interface FakeDelay {
+  /** `METHOD /path` pattern, as for a failure. */
+  match: string | RegExp;
+  /** How long the request is held before it is handled. */
+  ms: number;
+  /** How many requests it holds; default every one. */
+  times?: number;
 }
 
 export interface FakeGithubApi {
@@ -94,6 +108,10 @@ export interface FakeGithubApi {
   tokenTtlMs: number;
   addPull(over?: Partial<FakePull>): FakePull;
   fail(failure: FakeFailure): void;
+  /** Holds matching requests for a while before handling them: a slow host, with the caller waiting. */
+  delay(rule: FakeDelay): void;
+  /** How many requests are being held right now. */
+  readonly held: number;
   clear(): void;
   stop(): Promise<void>;
 }
@@ -112,6 +130,8 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     threads: [] as Thread[],
     requests: [] as FakeRequest[],
     failures: [] as (FakeFailure & { used: number })[],
+    delays: [] as (FakeDelay & { used: number })[],
+    held: 0,
     valid: new Set<string>(),
     nextId: 1000,
     tokensIssued: 0,
@@ -123,7 +143,22 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
   const server: Server = createServer((request: IncomingMessage, response: ServerResponse) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', () => handle(request, response, Buffer.concat(chunks).toString('utf8')));
+    request.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const line = `${request.method ?? 'GET'} ${new URL(request.url ?? '/', 'http://fake').pathname}`;
+      const delay = state.delays.find(
+        (d) =>
+          (typeof d.match === 'string' ? line.includes(d.match) : d.match.test(line)) &&
+          d.used < (d.times ?? Infinity),
+      );
+      if (delay === undefined) return handle(request, response, raw);
+      delay.used += 1;
+      state.held += 1;
+      setTimeout(() => {
+        state.held -= 1;
+        handle(request, response, raw);
+      }, delay.ms);
+    });
   });
 
   function handle(request: IncomingMessage, response: ServerResponse, raw: string) {
@@ -144,12 +179,19 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       authorization: request.headers.authorization,
       body,
     });
+    // Set by a failure that is applied first (`afterApply`): the state changes, and this is what the caller is told.
+    let replaceReply: { status: number; payload: unknown; headers: Record<string, string> } | null =
+      null;
     const send = (
       status: number,
       payload: unknown,
       headers: Record<string, string> = {},
       type = 'application/json',
     ) => {
+      if (replaceReply !== null) {
+        ({ status, payload, headers } = replaceReply);
+        type = 'application/json';
+      }
       response.writeHead(status, { 'content-type': type, ...headers });
       response.end(typeof payload === 'string' ? payload : JSON.stringify(payload));
     };
@@ -161,11 +203,14 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
     );
     if (failure !== undefined) {
       failure.used += 1;
-      return send(
-        failure.status,
-        failure.body ?? { message: `fake ${failure.status}` },
-        failure.headers,
-      );
+      const reply = {
+        status: failure.status,
+        payload: failure.body ?? { message: `fake ${failure.status}` },
+        headers: failure.headers ?? {},
+      };
+      if (failure.afterApply !== true) return send(reply.status, reply.payload, reply.headers);
+      // Applied, then lost: everything below runs and changes the state, and what it answers is replaced by the failure.
+      replaceReply = reply;
     }
 
     const auth = request.headers.authorization ?? '';
@@ -555,9 +600,14 @@ export async function startFakeGithubApi(owner = 'acme', repo = 'orders'): Promi
       return pull;
     },
     fail: (failure) => void state.failures.push({ ...failure, used: 0 }),
+    delay: (rule) => void state.delays.push({ ...rule, used: 0 }),
+    get held() {
+      return state.held;
+    },
     clear: () => {
       state.requests.length = 0;
       state.failures.length = 0;
+      state.delays.length = 0;
       state.checkRuns.length = 0;
       state.reviews.length = 0;
       state.comments.length = 0;

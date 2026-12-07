@@ -12,7 +12,7 @@ import { appendAudit } from './audit.ts';
 import { instanceOrgId } from './origin.ts';
 import { type CurrentVersions, checkBindable } from './probes.ts';
 import type { Actor, RequestContext } from './setup.ts';
-import type { Store } from './store.ts';
+import { executorOf, type Store } from './store.ts';
 
 export class BindingError extends Error {
   override name = 'BindingError';
@@ -276,6 +276,23 @@ export async function setBinding(
     });
     return { bindingId, created: existing === undefined };
   });
+}
+
+/**
+ * Takes the lock of one delivery for a session until the transaction ends, then reads the turn that delivery made, if any.
+ * Two admissions of the same delivery at the same moment (a retried job beside a slow first attempt) wait here, so the
+ * second finds the first's turn instead of making another: one delivery is never two reviews. `store` is the transaction.
+ */
+export async function lockAndReadTurnByDelivery(
+  tx: Store,
+  orgId: string,
+  sessionId: string,
+  deliveryId: string,
+): Promise<{ id: string; config_snapshot: unknown } | undefined> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`turn-delivery:${sessionId}:${deliveryId}`}, 0))`.execute(
+    executorOf(tx),
+  );
+  return readTurnByDelivery(tx, orgId, sessionId, deliveryId);
 }
 
 /** The turn a webhook delivery already made for a session, so a retried job does not make another. */

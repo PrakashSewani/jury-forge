@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-45 is written** (WP 1-44 merged in PR #57).
+- **Built:** the fault table: duplicate, crash (after each of six steps and in the model call), publish-then-fail, cancel, superseded generation, exhausted retries, lost webhook, each through the real stack and each ending in one checked state.
+- **The exit:** "all pass". **Found and fixed two real bugs** on the way (a check left in progress after a push; two concurrent admissions of one delivery). **Recorded (Q-080):** cancel by label removal, ending early on close or merge, and archiving a session are not built.
+- **Carried forward:** WP 1-47 (operator docs, which I can write), and the owner's 1-46 and 1-48.
+
 **Progress (2026-12-07): WP 1-44 is written** (WP 1-43 merged in PR #56).
 - **Built:** the eval harness: 25 labelled fixtures (bugs, clean, hallucinations, adversarial, coverage, memory) through the real pipeline steps on a scripted model, with the fixtures' expectations, invariants on everything published, an exact gate, and two known limits shown and scored.
 - **The exit:** a required check on every PR: it is part of `pnpm check`. **Recorded (Q-079):** the model is scripted (the pipeline around it is real), the gate is exact, and a real model's quality is measured after v1.

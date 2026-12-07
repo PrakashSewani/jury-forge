@@ -239,6 +239,7 @@ export {
   BindingError,
   type BudgetScopes,
   budgetBlocked,
+  lockAndReadTurnByDelivery,
   readRouteCandidates,
   readTurnByDelivery,
   type SetBinding,

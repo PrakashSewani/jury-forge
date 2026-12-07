@@ -20,6 +20,7 @@ import {
 import {
   appendAudit,
   type CurrentVersions,
+  lockAndReadTurnByDelivery,
   readRouteCandidates,
   readTurnByDelivery,
   type Store,
@@ -129,6 +130,15 @@ export async function admitReview(
 
   return deps.store.transaction(async (tx) => {
     const txScope = tx.forOrg(orgId);
+    // Two admissions of one delivery at the same moment wait for each other here; the second finds the first's turn.
+    if (admitted.deliveryId !== undefined) {
+      const prior = await lockAndReadTurnByDelivery(tx, orgId, session.id, admitted.deliveryId);
+      if (prior !== undefined) {
+        const entries = ((prior.config_snapshot as { route?: RouteEntry[] } | null)?.route ??
+          []) as RouteEntry[];
+        return { outcome: 'turn', turnId: prior.id, entries, ...place } as const;
+      }
+    }
     const dryRun = admitted.purpose === 'try';
     if (route.outcome === 'fallback') {
       if (dryRun)
