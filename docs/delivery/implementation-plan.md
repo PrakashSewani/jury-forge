@@ -629,6 +629,12 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-41 is written** (WP 1-40 merged in PR #53).
+- **Built:** the Providers and Setup pages in the app, and sign-in landing on `/app/`.
+- **The exit, as far as it can be shown here:** everything after the claim is UI-only and browser-tested; the clean-machine run is the owner's (WP 1-46). **Recorded (Q-076):** the steps before the claim stay on the server-rendered
+  `/setup` pages (loopback, token-guarded, no JavaScript), and there is no reviewer step until WP 1-43.
+- **Carried forward:** WP 1-42 (sessions; needs read endpoints first), 1-43 (settings and the reviewer), 1-44 to 1-45, and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-40 is written** (WP 1-39 merged in PR #52).
 - **Built:** the UI shell and what serves it: `apps/web` (tokens, layout, auth guard, error taxonomy, command palette, the four states), the static handler under a strict CSP, the CSRF token in the session
   response, the image's `web/`, and a CI job for the browser tests.

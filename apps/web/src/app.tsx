@@ -1,13 +1,27 @@
 // The app: the auth guard in front of the router (a signed-out visitor sees the sign-in page and nothing else).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+  useParams,
+} from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { Shell } from './layout.tsx';
-import { NotFound, Overview, Providers, Sessions, Settings } from './pages/pages.tsx';
+import { NotFound, Overview, Sessions, Settings } from './pages/pages.tsx';
+import { ProviderDetail } from './pages/provider-detail.tsx';
+import { Providers } from './pages/providers.tsx';
+import { Setup } from './pages/setup.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { type SessionUser, useSessionState } from './session.ts';
 import { ErrorState, Loading } from './ui.tsx';
+
+function ProviderRoute() {
+  const { id } = useParams({ strict: false });
+  return <ProviderDetail id={id ?? ''} />;
+}
 
 function buildRouter(user: SessionUser) {
   const root = createRootRoute({
@@ -21,7 +35,13 @@ function buildRouter(user: SessionUser) {
       component: () => <Overview user={user} />,
     }),
     createRoute({ getParentRoute: () => root, path: '/sessions', component: Sessions }),
+    createRoute({ getParentRoute: () => root, path: '/setup', component: Setup }),
     createRoute({ getParentRoute: () => root, path: '/providers', component: Providers }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/providers/$id',
+      component: ProviderRoute,
+    }),
     createRoute({ getParentRoute: () => root, path: '/settings', component: Settings }),
   ];
   return createRouter({ routeTree: root.addChildren(routes), basepath: '/app' });

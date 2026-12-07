@@ -17,6 +17,31 @@ test.afterEach(({ page }) => {
   expect(problems.get(page)).toEqual([]);
 });
 
+/** The setup and provider reads the Overview makes: all empty, so the shell tests need not care. */
+async function quietApi(page: Page) {
+  await page.route('**/api/setup/installations', (route) =>
+    route.fulfill({
+      json: {
+        selected: null,
+        installations: [],
+        install_url: 'https://github.com/apps/x/installations/new',
+      },
+    }),
+  );
+  await page.route('**/api/setup/webhook-test', (route) =>
+    route.fulfill({
+      json: {
+        webhook_url: null,
+        verified: null,
+        requested_at: null,
+        tls_mode: 'caddy',
+        front_proof: null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/providers', (route) => route.fulfill({ json: { providers: [] } }));
+}
+
 const USER = {
   user: { login: 'octocat', name: 'The Octocat', avatar_url: null, github_id: 1 },
   csrf: 'tok',
@@ -24,6 +49,7 @@ const USER = {
 
 async function signedIn(page: Page) {
   await page.route('**/api/auth/session', (route) => route.fulfill({ json: USER }));
+  await quietApi(page);
 }
 async function signedOut(page: Page) {
   await page.route('**/api/auth/session', (route) =>

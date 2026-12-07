@@ -328,6 +328,10 @@ injected markup can run), no framing, no external origin (the UI loads no avatar
 it joins, so a traversal has nothing to reach. **The CSRF token is returned by the session endpoint** to the holder of that session, only, never cached, and kept by the page in memory, not storage. A response with a problem is
 shown in words and never with its code, and never with a 5xx's detail. The browser tests fail on any console error, which includes a CSP violation.
 
+*As built (WP 1-41, T-02, T-05):* **a provider key is typed once and is never rendered**: a password field, sent in one request, cleared from the page's state, and a test searches the page's text and markup after the request for it. The page
+learns only whether a key is stored. **Provider failures are shown by code, in our words**: the server's own sentence (which can name a host or quote a status) is not shown, and no code is. **The re-authentication hand-off follows only a
+GitHub address**: the page asks `POST /api/auth/reauth` and navigates only to a URL on `https://github.com/`. A sign-in, re-authentication, or claim lands on `/app/` (a fixed path) and never on an address a request supplied.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

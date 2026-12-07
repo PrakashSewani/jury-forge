@@ -131,6 +131,18 @@ Sessions, Providers, and Settings are routes with an honest empty state until WP
 skip link, 320 px (no sideways scroll, the menu, 44 px targets), the not-found page, and the failures (a 500 shown in words and without the code or the server's detail, an unreachable server, an unreadable answer, and retry), each
 **axe-clean in dark and light** and with **no console error or CSP violation**. The old server-rendered `/setup` pages remain until WP 1-41 moves setup into the app.
 
+*As built (WP 1-41, 2026-12-07, Providers and Setup):* **Providers** (`/app/providers`, `/app/providers/:id`): the list (name, kind, address, whether a key is stored, status, when it was last checked, the catalog's
+freshness, model counts, and a plain-HTTP warning for a local server), **add** (kind, name, address where the kind has no fixed host, key; checked in the page by the same rules the server applies, then checked against the provider
+straight away), **verify**, **refresh models** (with a plain-words summary and the reviewers a removed model affects), **enable and disable**, **remove** (asks first), the **model table** (ID, context, max output, price with
+"cost unknown" and where the price came from, status), and **replace the key**. A key is typed into a password field, sent once, and never put back on the page (a test searches the page's whole text and markup for it). A change that
+needs a fresh sign-in says so and offers the round trip to GitHub (`POST /api/auth/reauth`, then to the returned `https://github.com/` URL and nowhere else). Every provider failure code is turned into words
+(`provider-errors.ts`); the server's own sentence, which may name a host, is not shown. **Setup** (`/app/setup`, and a short status on the Overview): the checklist of what is done, next, waiting, or unknown (GitHub installation,
+webhook, provider) with the controls for the first two: choose an installation, and ask GitHub for a test event. A step whose read failed is "unknown", not done and not missing. A finished sign-in, re-authentication, or claim
+lands on `/app/` when the build has the web app (and on `/` otherwise). **Not moved into the app (Q-076):** the steps *before* the claim (the setup token, the public address, creating the GitHub App, the claim itself) stay on
+the server-rendered `/setup` pages on the loopback listener, which are also the recovery path and work without JavaScript; the app says so on the Setup page. There is no reviewer step: reviewers are WP 1-43. **Verified by
+`pnpm e2e`:** the add form (errors before any request, then a local provider added and checked, with the CSRF token), the key (password field, never shown), the fresh-sign-in path, a failed check in words without the code or detail,
+disable, enable and remove (asking first), the model table, key replacement, a missing provider, 320 px (the table scrolls inside itself, and can be reached by keyboard), and the Setup checklist and its steps, each axe-clean.
+
 ## Deferred beyond v1
 
 - Capability registry, `jury:cap:*` labels, SME/admin/viewer/auditor roles.

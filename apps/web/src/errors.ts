@@ -3,6 +3,8 @@
 // what they can do about it. A code never reaches the screen, and the server's `detail` is shown only for a
 // 4xx (those are written to be read) and never for a 5xx (those may name internals).
 
+import { PROVIDER_PROBLEMS } from './provider-errors.ts';
+
 export interface Problem {
   /** The HTTP status; 0 when the request never got an answer. */
   status: number;
@@ -23,6 +25,12 @@ export interface ProblemCopy {
 }
 
 const KNOWN: Record<string, ProblemCopy> = {
+  ...Object.fromEntries(
+    Object.entries(PROVIDER_PROBLEMS).map(([code, p]): [string, ProblemCopy] => [
+      code,
+      { title: p.title, body: p.body, action: p.retry ? 'retry' : 'none' },
+    ]),
+  ),
   not_signed_in: {
     title: 'You are signed out',
     body: 'Sign in with GitHub to continue.',

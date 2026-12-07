@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { ApiError } from './api.ts';
 import { describeProblem } from './errors.ts';
+import { confirmWithGitHub } from './reauth.ts';
 
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
@@ -38,9 +39,9 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
           </a>
         ) : null}
         {copy.action === 'reauthenticate' ? (
-          <a className={buttonClass} href="/api/auth/reauth">
+          <button type="button" className={buttonClass} onClick={() => void confirmWithGitHub()}>
             Confirm with GitHub
-          </a>
+          </button>
         ) : null}
         {copy.action === 'retry' && onRetry !== undefined ? (
           <button type="button" className={buttonClass} onClick={onRetry}>
