@@ -332,6 +332,10 @@ shown in words and never with its code, and never with a 5xx's detail. The brows
 learns only whether a key is stored. **Provider failures are shown by code, in our words**: the server's own sentence (which can name a host or quote a status) is not shown, and no code is. **The re-authentication hand-off follows only a
 GitHub address**: the page asks `POST /api/auth/reauth` and navigates only to a URL on `https://github.com/`. A sign-in, re-authentication, or claim lands on `/app/` (a fixed path) and never on an address a request supplied.
 
+*As built (WP 1-42, T-01, T-05, T-12):* **the sessions API is read-only, owner-only, bounded, and returns a finding's and a person's words as data**: the page shows them as text (a test puts markup and a script in both), so the content of a
+pull request that reached a finding or a comment cannot run in the owner's browser. **Filters and the page cursor are checked before the database** (a state from a list, a repository as `owner/name`, a limit from 1 to 100, a cursor this server issued,
+with its time and id re-read and refused if they do not round-trip exactly). **A link to GitHub is built from the installation's own base URL and the repository's name**, never from text a person wrote. The queries run inside one tenant's scope.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

@@ -40,6 +40,9 @@ async function quietApi(page: Page) {
     }),
   );
   await page.route('**/api/v1/providers', (route) => route.fulfill({ json: { providers: [] } }));
+  await page.route('**/api/v1/sessions**', (route) =>
+    route.fulfill({ json: { sessions: [], next_cursor: null } }),
+  );
 }
 
 const USER = {

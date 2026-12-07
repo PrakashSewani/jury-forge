@@ -243,6 +243,15 @@ export {
   suppressedFingerprints,
 } from './safety.ts';
 export {
+  DETAIL_LIMITS,
+  listSessions,
+  MAX_SESSION_PAGE,
+  readSession,
+  type SessionDetail,
+  type SessionListItem,
+  type SessionListQuery,
+} from './sessions-read.ts';
+export {
   type Actor,
   InstanceClaimedError,
   type IssueOptions,

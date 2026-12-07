@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-40 merged (M1.5, the first review, is complete); WP 1-41 written; 1-42 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-41 merged (M1.5, the first review, is complete); WP 1-42 written; 1-43 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/setup-providers-ui` (WP 1-41); it lands in `dev` through its pull request.
+**Branch:** `feat/sessions-ui` (WP 1-42); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 44 of 51 work packages are done after this PR; 7 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 45 of 51 work packages are done after this PR; 6 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-42, the sessions list and detail**: the inbox of reviewed pull requests (filters), the session detail timeline (trigger, steps, findings, replies, resolution), the coverage panel, the cost strip, and
-the feedback buttons that call `POST /api/v1/findings/:id/feedback`. This needs read endpoints for sessions, turns, and findings, which do not exist yet (the data is all in the store); they come first, with tests, in the same
-work package. Then 1-43 (settings and the reviewer, which also gives the Setup page its reviewer step), 1-44 (the eval harness), 1-45 (fault injection), and the owner-only 1-46 to 1-48.
+**Next action:** **WP 1-43, settings and the reviewer**: the instance's caps and retention, the one built-in reviewer's model (chosen from a provider's catalog, never typed) and instructions (versioned, audited), and
+"Try on a PR" (a dry run that publishes nothing); this also gives the Setup page its missing reviewer step, and it needs read and write endpoints for the reviewer and the settings, which come first, with tests. Then 1-44 (the eval harness),
+1-45 (fault injection), and the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (G1 sign-off).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,13 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-42 sessions list and detail)
+
+- **Built:** `listSessions` and `readSession` in the store (bounded, one tenant, keyset paging), `GET /api/v1/sessions` and `GET /api/v1/sessions/:id` (owner only, filters and cursor checked), and the Sessions inbox and the session detail
+  in the app: progress strip, timeline of reviews and replies, coverage, cost strip, findings with one-click verdicts, and links to GitHub.
+- **Not yet:** the jury and receipt panels, appeals, and the page's own reply, retrigger, and resolve actions (Q-077); settings and the reviewer (WP 1-43).
+- **Open question:** Q-077.
 
 ### Landed this session (2026-12-07, WP 1-41 setup and providers pages)
 
@@ -1373,6 +1380,24 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-42 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck (the server and the web app), Biome, dependency rules (424 modules, 0 violations),
+  licences, 1515 unit tests, and 390 integration tests; `pnpm e2e`: 32 browser tests.
+- Unit: the words for every state, trigger, phase, and stop reason (**a property test that no stop reason code reaches the words**); the sort (standing first, then severity, file, line); the signed-in person's verdict; the
+  timeline's order (turns and messages interleaved, a turn before a message at the same instant, each turn with its own findings); coverage; durations; cost ("cost not calculated", never a price from tokens); the page cursor (a property
+  test that any time and id round-trip, and a list of malformed and injected cursors that decode to nothing).
+- Integration, store (PostgreSQL 17): the list (newest activity first, the latest turn, the findings that still stand), filters, paging that neither repeats nor skips, the page cap, one session whole (turns with route, steps, coverage,
+  findings with reviewer and verdicts, messages with their latest version and how many versions), an empty session, an unknown id, and one tenant's scope reading none of another's.
+- Integration, HTTP (the real app and database): no session 401 and a non-owner 403 on both endpoints; the list and its links to GitHub; paging by a cursor it gave; **a bad cursor, limit, state, or repository is 400**; **EXIT: one session whole,
+  as data**, with a finding's text returned as it is; a verdict shows on the finding; a non-UUID and an unknown id are 404.
+- Browser (`pnpm e2e`, now 32 tests, stable over three repeats): the inbox (words, link, paging, filters, a repository checked before asking, the empty state, 320 px); the detail (the timeline in order, the progress strip for completed,
+  cancelled, and failed, an unknown stop reason in general words, coverage and cost, the one-click verdict sent with the CSRF token and shown, light theme, 320 px, a missing session), each axe-clean, and **a finding and a reply holding HTML
+  and a script show as text and nothing runs**.
+- **Found by the browser tests and fixed:** an unbroken run of characters in a finding widened the page at 320 px (text now wraps anywhere inside the main content).
+- **Two deliberate breaks each failed the right tests:** a finding's title rendered as HTML (five browser tests, including the text-not-markup test); severity ignored when sorting (the sort test). Restored.
+- **Not verified:** a session from a real review (the data here is seeded or mocked), a long session with many turns, and the page with a real GitHub link.
 
 **WP 1-41 locally (2026-12-07):**
 

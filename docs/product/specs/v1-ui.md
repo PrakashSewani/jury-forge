@@ -143,6 +143,20 @@ the server-rendered `/setup` pages on the loopback listener, which are also the 
 `pnpm e2e`:** the add form (errors before any request, then a local provider added and checked, with the CSRF token), the key (password field, never shown), the fresh-sign-in path, a failed check in words without the code or detail,
 disable, enable and remove (asking first), the model table, key replacement, a missing provider, 320 px (the table scrolls inside itself, and can be reached by keyboard), and the Setup checklist and its steps, each axe-clean.
 
+*As built (WP 1-42, 2026-12-07, Sessions):* **the inbox** (`/app/sessions`): one row for each pull request (repository and number, the session's state in words, the latest review's phase, when it last moved, how many of its findings
+still stand and how many are critical, a note when a person is needed, and a link to the pull request on GitHub), newest activity first, **filtered by state and by repository** (the repository name is checked in the page before
+the request), a **cursor** for "Show more", and an empty state that says how to start. **The session detail** (`/app/sessions/:id`): the header (repository, number, state, generation, head, last activity, a link to GitHub), then a
+**timeline** of the session's reviews and replies in the order they happened. Each review shows what started it and who, a **progress strip** (the same phases as the Check Run: queued, in progress, completed with how long it took,
+failed, stopped at a limit, or cancelled because a newer commit was pushed), the reason it stopped **in words** (an unknown reason is a general sentence, never its code), which reviewers ran or were skipped and why, the steps and
+how long each took, the **coverage** (how many files were reviewed and which were not, with the reason), the tokens, and the cost (**"cost not calculated"** while no price is recorded; tokens are never turned into a made-up price), and
+the findings it raised: standing ones first and most severe first, with the file and line (linking to the comment on GitHub), the reviewer, confidence, status in words, the explanation, and the evidence from the diff. **A finding has four
+one-click verdict buttons** (helpful, wrong, fixed, duplicate) that call the feedback API (WP 1-38), show which is yours, and note what others marked. People's and agents' replies appear in the timeline with their latest text and "edited (n versions)".
+**Everything a model or a person wrote is shown as text** (a test puts HTML and a script tag in a finding and a reply and checks that nothing renders or runs). **The conversation stays on GitHub**: the page links to each comment and has no
+reply box. **Not built (Q-077):** the jury panel and the receipt panel (v1, they need the jury and the receipt), appeals and "verified fixed" events, and the actions reply, pause, retrigger, and resolve or reopen from the page (resolution in the MVP is a person's native
+act on GitHub, synced back, WP 1-37). **The API:** `GET /api/v1/sessions` (`state`, `repo`, `limit` 1 to 100, `cursor`) and `GET /api/v1/sessions/:id`, owner only, read-only, never cached; the list is bounded and the detail holds at most
+100 turns, 500 findings, and 300 messages. **Verified by `pnpm e2e`:** the inbox (a row's words and link, paging, filters, the empty state, 320 px), the detail (the timeline in order, the progress strip for a completed, a cancelled, and
+a failed turn, the unknown stop reason, coverage and cost, text-not-markup, the verdict sent with the CSRF token and shown, light theme, 320 px, a missing session), each axe-clean.
+
 ## Deferred beyond v1
 
 - Capability registry, `jury:cap:*` labels, SME/admin/viewer/auditor roles.

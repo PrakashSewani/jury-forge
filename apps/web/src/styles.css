@@ -74,3 +74,8 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
+
+/* Text a model or a person wrote can hold a long unbroken run (a path, a token, markup): it wraps instead of widening the page. */
+#main {
+  overflow-wrap: anywhere;
+}

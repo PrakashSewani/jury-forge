@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-42 is written** (WP 1-41 merged in PR #54).
+- **Built:** the sessions read API and the Sessions inbox and detail pages, with the one-click verdicts from WP 1-38 on each finding.
+- **The exit:** "matches the v1-ui spec subset": the subset the MVP has data for (Q-077). The jury and receipt panels, appeals, and the page's own actions are not built; replying and resolving stay on GitHub.
+- **Carried forward:** WP 1-43 (settings and the reviewer), 1-44 to 1-45, and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-41 is written** (WP 1-40 merged in PR #53).
 - **Built:** the Providers and Setup pages in the app, and sign-in landing on `/app/`.
 - **The exit, as far as it can be shown here:** everything after the claim is UI-only and browser-tested; the clean-machine run is the owner's (WP 1-46). **Recorded (Q-076):** the steps before the claim stay on the server-rendered

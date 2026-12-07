@@ -48,11 +48,6 @@ function Later({ title, children }: { title: string; children: string }) {
   );
 }
 
-export const Sessions = () => (
-  <Later title="Sessions">
-    The list of reviewed pull requests arrives with the next build step.
-  </Later>
-);
 export const Settings = () => (
   <Later title="Settings">
     Caps, retention, and the reviewer’s model arrive in a later build step.
