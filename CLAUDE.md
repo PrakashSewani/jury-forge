@@ -32,6 +32,7 @@ where to look, which commands work, and the conventions and traps found while bu
 | Regenerate DB types | `npx vitest run --project integration -u packages/store/src/db.generated.int.test.ts` |
 | A model server with no key | `node scripts/dev-stub.ts` (`pnpm dev:stub`; `STUB_PORT`, `STUB_KEY`): scripted OpenAI and Messages answers, valid for any schema; `startStubProvider` in `@jury-forge/testkit` for tests |
 | Web app | `npx --yes pnpm@12.4.2 --filter @jury-forge/web build` (to `apps/web/dist`), then `npx --yes pnpm@12.4.2 e2e` (Playwright + axe against it; first run: `pnpm --filter @jury-forge/web exec playwright install chromium`). `apps/web` has its own `tsconfig.json` (DOM, JSX) and the root `typecheck` runs both. |
+| Eval | `npx --yes pnpm@12.4.2 eval` runs the labelled fixtures through the real pipeline steps on a scripted model and prints a scorecard (precision, recall, invariant violations). It is part of `check`, so it blocks a merge. A change to the pipeline's behaviour that moves a number moves a fixture in the same PR; a new kind of failure gets a fixture first. `packages/evals/src/fixtures.ts`. |
 | Image | `docker build -t jury-forge:local .`; the unpacked root filesystem must stay under 250,000,000 bytes |
 
 Capture `check`'s exit code with `cmd > log 2>&1; echo $?`: a pipe hides it.

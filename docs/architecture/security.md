@@ -341,6 +341,9 @@ with its time and id re-read and refused if they do not round-trip exactly). **A
 omits the publish step (a test makes the job publish and fails), records nothing about findings or the session, and never closes another turn (tested at the runner and end to end). **Retention is a bounded, audited setting** (1 to 365 days) read when an artefact is stored, so a
 shorter retention never affects what is already kept and a longer one never keeps what the daily job has not yet seen; the audit log is not subject to it. **A dry run's result is shown as text**, like every finding.
 
+*As built (WP 1-44, T-01, T-02, T-05):* **the output controls of the review are regression-tested as invariants**: an eval of 25 labelled fixtures (hostile descriptions, rules files, diffs, and model answers among them) runs on every change to the code, and checks on everything it would publish that nothing notifies a person,
+nothing is markup or a link, no marker is forged, every comment is on code in the change with evidence that is really there, a partial review never reads as clean, and the prompt keeps untrusted text in its blocks. A change that weakens any of these fails `pnpm check`. **What it does not and cannot cover** is written down as known limits: a wrong claim about real code, and a model steered into silence.
+
 ### T-12 Tenant isolation failure
 
 **Attack/accident:** a query misses `org_id`, exposing another tenant's data.

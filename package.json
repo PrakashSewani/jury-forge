@@ -21,7 +21,8 @@
     "test:integration": "vitest run --project integration",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run check:deps && pnpm run check:licences && pnpm run test:coverage && pnpm run test:integration",
     "dev:stub": "node scripts/dev-stub.ts",
-    "e2e": "pnpm --filter @jury-forge/web e2e"
+    "e2e": "pnpm --filter @jury-forge/web e2e",
+    "eval": "vitest run --project unit packages/evals"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

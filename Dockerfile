@@ -19,6 +19,7 @@ COPY apps/cli/package.json apps/cli/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/crypto/package.json packages/crypto/
 COPY packages/domain/package.json packages/domain/
+COPY packages/evals/package.json packages/evals/
 COPY packages/forge/package.json packages/forge/
 COPY packages/gateway/package.json packages/gateway/
 COPY packages/parsing/package.json packages/parsing/

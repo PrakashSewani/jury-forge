@@ -1,0 +1,19 @@
+{
+  "name": "@jury-forge/evals",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The eval harness: labelled fixture pull requests run through the real pipeline steps on a scripted model, scored, and held to the safety invariants (WP 1-44).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@jury-forge/contracts": "workspace:*",
+    "@jury-forge/domain": "workspace:*",
+    "@jury-forge/pipeline": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0"
+  }
+}

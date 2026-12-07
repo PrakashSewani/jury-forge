@@ -306,6 +306,22 @@ importers:
         specifier: 4.11.0
         version: 4.11.0
 
+  packages/evals:
+    dependencies:
+      '@jury-forge/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@jury-forge/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@jury-forge/pipeline':
+        specifier: workspace:*
+        version: link:../pipeline
+    devDependencies:
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
+
   packages/forge:
     dependencies:
       '@jury-forge/contracts':
