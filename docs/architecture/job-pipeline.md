@@ -213,6 +213,30 @@ later reply joins the queued turn instead of adding a job). `reply-publish` is i
 *As built (WP 1-37):* **`cron:thread-sync`** (every ten minutes, in every worker, once across them) reads the review threads of each session that holds a finding thread sync can still change and brings
 the findings into line with `isResolved` (agentic-review-sessions §5). The same sync runs at the start of every `turn.run`. It only reads from the host and only changes `session_findings.status`, with an audit row.
 
+### Faults, and where each leaves the system (WP 1-45)
+
+*As built:* `fault-injection.int.test.ts` runs the whole review path on PostgreSQL 17 (the real queue, runner, and adapter, the fake GitHub with failures that apply first and answers that are slow, a scripted model), injects each fault below, and checks
+the same **known end** after every one: every turn has ended; the host holds the expected number of reviews and never two; findings were recorded once each; the coverage manifest once; at most one progress comment; at most one Check Run for the head, and it is completed.
+
+| Fault | What the system does | End state |
+| ----- | -------------------- | --------- |
+| The same request delivered twice | The second finds the first's turn (a delivery makes one turn) | 1 turn, 1 review |
+| The same request at the same instant on two workers | They wait for each other on the delivery's lock; one may be told the Check Run is being made elsewhere and is retried | 1 turn, 1 review |
+| The same job delivered again after it ended | The runner answers `already_finished`; the Check Run is not said twice | no change; the model asked once |
+| A worker lost right after any one of the six steps | The step it died in is the only one redone; the others replay from their records | 1 review (the model asked twice only if it died right after asking) |
+| A model call that fails and then clears | Retried by the queue | 1 review |
+| A fault that does not clear (GitHub failing) | Three attempts, then the turn is `failed` and the Check Run says so | 0 reviews; no turn left running |
+| **Publish succeeds on GitHub and the answer is lost** | The retry finds the review by its idempotency id, posts nothing, and records the findings against the comments GitHub made | 1 review, findings tied to its comments |
+| A pull request closed while the review runs | The publish step refuses (`pr_closed`); the Check Run says so | 0 reviews |
+| A push at any step boundary | The generation moved: the turn is `superseded`, the Check Run cancelled | 0 reviews |
+| A push during an announcement still in flight | The job's own last word is the cancellation, so a late "reviewing" cannot leave the check in progress | check `completed`, `cancelled` |
+| A push GitHub never told us about (a lost webhook) | The publish step sees the head moved (`head_moved`) | 0 reviews |
+| A push, then the review is asked for again | The new generation's review is posted once | 1 review |
+
+**Two faults found real bugs, now fixed.** (1) *A late announcement reopened a cancelled check.* Every write to GitHub waits its turn (one a second), so the "reviewing" of the next step could land after the push had cancelled the check; the turn then ended `superseded` with nothing to
+close the check, and it stayed in progress. The job now ends a `superseded` (`generation_moved`) turn by saying the check is cancelled itself, so its last word is the right one. (2) *Two admissions of one delivery at once made two turns,* because the "has this delivery made a turn?" read was outside the
+transaction that made it; it is now read under a transaction-scoped advisory lock on the delivery (a second review of one head would have been posted). **Not covered (Q-080):** a cancel when the review label is removed, and the archive of a session when its pull request closes or merges (neither exists yet).
+
 ## Idempotency rules
 
 1. **Webhook:** `webhook_deliveries.delivery_id` is unique, and `webhook.ingest` is keyed by it. A
