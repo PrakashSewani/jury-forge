@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-38 merged (M1.5, the first review, is complete); WP 1-39 written; 1-40 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-39 merged (M1.5, the first review, is complete); WP 1-40 written; 1-41 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/push-handling` (WP 1-39); it lands in `dev` through its pull request.
+**Branch:** `feat/ui-shell` (WP 1-40); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 42 of 51 work packages are done after this PR; 9 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 43 of 51 work packages are done after this PR; 8 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-40, the UI shell** (the first of the UI work packages 1-40 to 1-43): Vite + React + TanStack, design tokens, layout, auth guard, error-taxonomy mapping, command palette; exit: a Playwright
-smoke test and a clean axe run. The backend the UI needs is built: the setup and provider APIs, the feedback API, and the sessions' data. Then 1-41 to 1-43, the eval harness 1-44, fault injection 1-45, and the
-owner-only 1-46 to 1-48.
+**Next action:** **WP 1-41, the setup and providers pages**: the setup wizard (origin, GitHub App, claim, provider, reviewer) and the provider catalog in the app, calling the existing `/setup/api/*` and
+`/api/v1/providers` endpoints; exit: a clean-machine run that is UI-only. The shell (layout, auth guard, error copy, palette, `api()` with the CSRF header, `ErrorState`, `Empty`, `Loading`) is ready for it. Then
+1-42 (sessions list and detail, with the feedback buttons), 1-43 (settings and the reviewer), 1-44 (the eval harness), 1-45 (fault injection), and the owner-only 1-46 to 1-48.
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,15 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-40 the UI shell)
+
+- **Built:** `apps/web` (Vite, React, TanStack Router and Query, Tailwind: tokens, dark first with light and system, the layout with a sidebar and a slide-over, the auth guard, the error taxonomy, the command palette, the
+  four states) and the server side that serves it: `web-static.ts` (a map of the build, a strict CSP, a fallback to the index page for client routes), the `/app/` routes, the CSRF token in `GET /api/auth/session`, the
+  image's `web/`, and a CI job for the browser tests. Pages: Overview, and empty-state routes for Sessions, Providers, Settings.
+- **Not yet:** the setup and providers pages (WP 1-41), sessions (1-42), settings and the reviewer (1-43); Reviewers, Repositories, Audit, Memory, Egress preview, and Scorecard pages (v1 spec, later).
+- **Owner action:** add the new CI job `web smoke + accessibility (chromium)` to the branch's required checks.
+- **Open question:** Q-075 (native `<dialog>` instead of Radix, `/app/` base, axe-core as a dev-only MPL-2.0 exception).
 
 ### Landed this session (2026-12-07, WP 1-39 push handling, basic)
 
@@ -1357,6 +1366,26 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-40 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck (the server and the web app, each with its own tsconfig), Biome, dependency rules (395 modules, 0 violations), licences (418 package versions; axe-core and its Playwright binding as
+  dev-only exceptions), 1486 unit tests, and 379 integration tests.
+- Unit: the error taxonomy (the words for each problem an operator meets, the status fallbacks, the server's sentence only for an unknown client error and never for a 5xx or with a code in it, a wait time, **a property
+  test that no machine code reaches the words for any code, status, or sentence**, an unreadable body read by its status); the command filter (word starts, every word, label above keyword, case and punctuation) and the
+  shortcut; the theme; the static handler (every file by its path, the index page for client routes and never cached, hashed assets cached a year only under `assets/`, the CSP and hardening headers on everything,
+  a missing file is 404, **traversal attempts reach nothing**, a malformed escape is 400, no build is said so); the app server serving `/app/` or not.
+- Integration: `GET /api/auth/session` carries the CSRF token.
+- Browser (`pnpm e2e`: Playwright, Chromium, the built app behind the real static handler and its CSP, the API answered by the tests): 11 tests, 110 passes in ten repeated runs, each **axe-clean (WCAG 2.0 and 2.1 A and AA)
+  in dark and light** where it looks at a page, and each failing on a console error or a CSP violation: sign-in (and an inner route when signed out), every route, the skip link, the palette, the theme, 320 px (no sideways
+  scroll, the menu, 44 px targets), not found, sign out sending the CSRF token, a 500 (words, no code, no detail, then retry), an unreachable server, an unreadable answer.
+- **Found and fixed on the way (by the browser tests):** a late native `close` event could shut the palette just after it reopened; the header overflowed at 320 px; focus did not move to the heading after a
+  navigation; an HTML 502 was called "unreadable" instead of a server error.
+- **Deliberate breaks:** a low-contrast light-theme colour failed two axe runs; Restored. (Removing the palette input's label did not fail anything: the placeholder names it for Playwright; the visible label stays.)
+- The image builds with the web app in `web/` and its unpacked root filesystem is 228,981,248 bytes (limit 250,000,000).
+- **A test race, found because CI failed twice on it and fixed (PR #53):** `publish-job.int.test.ts` read a job's run record just after its write, before the job had recorded it, so the last run was sometimes
+  missing and the spread of the writes looked like two seconds instead of three. It now waits for the runs, and asserts the spacing on the writes the host received. Two tests in that file had the race.
+- **Not verified:** the app on a real phone or in Safari or Firefox (the run is Chromium only); a screen reader; the app against the real API (the tests answer it).
 
 **WP 1-39 locally (2026-12-07):**
 

@@ -599,3 +599,51 @@ describe('setup server', () => {
     await app.close();
   });
 });
+
+describe('app server: the web app (WP 1-40)', () => {
+  const assets = new Map([
+    ['index.html', { bytes: Buffer.from('<title>app</title>'), type: 'text/html; charset=utf-8' }],
+  ]);
+
+  it('serves it under /app/ when given a build, and says it is missing when the build is null', async () => {
+    const withWeb = buildAppServer({
+      logger,
+      readiness: async () => allOk,
+      origin: fakeOrigin(),
+      web: assets,
+    });
+    const page = await withWeb.inject({
+      method: 'GET',
+      url: '/app/providers',
+      headers: { host: 'review.example.com' },
+    });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    await withWeb.close();
+    const without = buildAppServer({
+      logger,
+      readiness: async () => allOk,
+      origin: fakeOrigin(),
+      web: null,
+    });
+    expect(
+      (
+        await without.inject({
+          method: 'GET',
+          url: '/app/',
+          headers: { host: 'review.example.com' },
+        })
+      ).statusCode,
+    ).toBe(404);
+    await without.close();
+  });
+
+  it('does not register /app/ at all when no build was offered', async () => {
+    const app = server();
+    expect(
+      (await app.inject({ method: 'GET', url: '/app/', headers: { host: 'review.example.com' } }))
+        .statusCode,
+    ).toBe(404);
+    await app.close();
+  });
+});

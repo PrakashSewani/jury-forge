@@ -38,6 +38,9 @@ RUN pnpm --filter @jury-forge/server deploy --prod /out \
   # this image has one (spike S-B, R4). Dropping it keeps the image inside its 250 MB gate now that
   # the AI SDK is in it (WP 1-19a).
   && rm -rf /out/node_modules/.pnpm/typescript@* /out/node_modules/.pnpm/@typescript+*
+# The built web app (WP 1-40), served by `app` under /app/ from `web/` beside `dist/`: static files only, so
+# none of its build-time dependencies (React, Vite, Tailwind) is in the image.
+RUN cp -r apps/web/dist /out/web
 
 FROM ${RUNTIME_IMAGE}
 WORKDIR /app

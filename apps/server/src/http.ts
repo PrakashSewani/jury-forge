@@ -66,6 +66,7 @@ import {
 } from './setup-pages.ts';
 import { SetupProblem, type SetupService, type SetupStatus } from './setup-service.ts';
 import type { TrustedProxies } from './trusted-proxies.ts';
+import { addWebRoutes, type WebAssets } from './web-static.ts';
 
 export const APP_PORT = 3000;
 
@@ -110,6 +111,8 @@ export interface AppServerOptions {
   github?: GithubSetupPort;
   /** `TRUSTED_PROXIES` (WP 1-16c): then `request.ip` is the client behind them. */
   trustedProxies?: TrustedProxies | null;
+  /** The built web app, served under /app/ (WP 1-40); null or omitted: /app/ says it is not in this build. */
+  web?: WebAssets | null;
 }
 
 declare module 'fastify' {
@@ -191,6 +194,7 @@ export function buildAppServer(options: AppServerOptions): FastifyInstance {
   });
 
   const { auth, github, originMove, providers, probes, feedback } = options;
+  if (options.web !== undefined) addWebRoutes(app, options.web);
   if (auth !== undefined) {
     const homeSetup =
       github === undefined

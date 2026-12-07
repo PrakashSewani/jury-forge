@@ -30,6 +30,18 @@
       "licence": "Python-2.0",
       "scope": "all",
       "reason": "Q-051 (owner, 2026-11-28): permissive and OSI-approved; reached through cosmiconfig -> js-yaml, which uses it only in its command-line tool. Arrives with kysely-codegen (dev, WP 1-09) and graphile-worker (production, WP 1-10). Python-2.0 itself is not allowlisted."
+    },
+    {
+      "name": "axe-core",
+      "licence": "MPL-2.0",
+      "scope": "dev",
+      "reason": "Q-075 (WP 1-40): the accessibility checker the UI tests run (spec: \"pass the accessibility harness\"); test tooling only, used unmodified, never shipped in the image. MPL-2.0 is file-level copyleft and applies only to modified axe-core files."
+    },
+    {
+      "name": "@axe-core/playwright",
+      "licence": "MPL-2.0",
+      "scope": "dev",
+      "reason": "Q-075 (WP 1-40): the Playwright binding of axe-core; same reason as axe-core."
     }
   ]
 }
