@@ -629,6 +629,11 @@ and 1-17a is written.**
 | 1-21 | Stub provider ∥ | S | Deterministic scripted provider in `testkit`; `pnpm dev:stub` | The full pipeline runs offline |
 | 1-22 | Secret redaction | M | gitleaks-derived ruleset, entropy check, placeholders, per-rule tests, counts recorded | Redaction corpus passes; no secret reaches the gateway |
 
+**Progress (2026-12-07): WP 1-44 is written** (WP 1-43 merged in PR #56).
+- **Built:** the eval harness: 25 labelled fixtures (bugs, clean, hallucinations, adversarial, coverage, memory) through the real pipeline steps on a scripted model, with the fixtures' expectations, invariants on everything published, an exact gate, and two known limits shown and scored.
+- **The exit:** a required check on every PR: it is part of `pnpm check`. **Recorded (Q-079):** the model is scripted (the pipeline around it is real), the gate is exact, and a real model's quality is measured after v1.
+- **Carried forward:** WP 1-45 (fault injection), and the owner's 1-46 to 1-48.
+
 **Progress (2026-12-07): WP 1-43 is written** (WP 1-42 merged in PR #55).
 - **Built:** the built-in reviewer and its model and instructions (versioned, audited), retention as a setting, "Try on a PR" (a dry run that posts nothing), and the pages for them, with the capability check and the Setup step.
 - **The exit:** "audited changes": every change to the reviewer and to settings is audited; a dry run is shown to post and record nothing. **Closes a gap:** nothing created the reviewer or bound it to a repository before. **Recorded (Q-078):** one reviewer, a repository nobody bound uses it,

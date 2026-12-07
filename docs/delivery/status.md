@@ -9,7 +9,7 @@ one phase `in progress` and exactly one next action.
 | ----- | ----- | ------ |
 | 0 | Product definition and documentation | **done — G0 passed 2026-11-16** |
 | 1a | Technology and approach (decisions only, no code) | **done — accepted 2026-11-16** |
-| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-42 merged (M1.5, the first review, is complete); WP 1-43 written; 1-44 next)** |
+| 1b | Foundation and walking skeleton (MVP, gate G1) | **in progress — owner go 2026-11-27; M1.0 exit evidence complete 2026-11-28; M1.1 complete 2026-11-28; M1.2 complete except its owner-run exit evidence; M1.3 in progress (WP 1-18, 1-19-1, and 1-19-2 merged; WP 1-23 to 1-43 merged (M1.5, the first review, is complete); WP 1-44 written; 1-45 next)** |
 | 2 | Trust and security | not started |
 | 3 | Review quality | not started |
 | 4 | Operations and release | not started |
@@ -23,14 +23,14 @@ one phase `in progress` and exactly one next action.
 WP 1-19-1, the catalog core (PR #29, merge `78b66b0`). **WP 1-19-2, the provider API, is merged**
 (PR #30; below).
 
-**Branch:** `feat/settings-reviewer` (WP 1-43); it lands in `dev` through its pull request.
+**Branch:** `feat/eval-harness` (WP 1-44); it lands in `dev` through its pull request.
 
 **Owner (2026-12-06):** complete the MVP (Phase 1b), then review the whole app before going further.
-**Phase 1b: 46 of 51 work packages are done after this PR; 5 remain.** (The plan counts 1-28a separately.)
+**Phase 1b: 47 of 51 work packages are done after this PR; 4 remain.** (The plan counts 1-28a separately.)
 
-**Next action:** **WP 1-44, the eval harness v0**: about twenty labelled fixture pull requests (real bugs, clean changes, adversarial ones) run through the real pipeline on the stub model in CI, with a regression that blocks the merge
-and is a required check. The pieces exist: `startStubProvider`, the fake GitHub, the injection corpus, and the pipeline's steps. Then 1-45 (fault injection) and the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (the G1 sign-off).
-The MVP is **built** once 1-45 and 1-47 land; what remains after that is the owner's: a real GitHub App, a provider key, and a pull request.
+**Next action:** **WP 1-45, fault injection**: the failure cases of the plan's row, each through the real queue, runner, and adapter on PostgreSQL 17: a duplicate delivery, a worker that crashes (between steps and inside one), a publish that succeeds and then the worker dies, a cancel
+(label removed, pull request closed), and a superseded generation. Many are already covered one by one in earlier packages (retry after a lost worker posts nothing twice; a push stops a stale turn); this package puts them in one table and proves each ends in a known state, with nothing posted
+twice and nothing left running. Then the owner-only 1-46 (clean-machine install test), 1-47 (operator docs, which I can draft), and 1-48 (the G1 sign-off).
 
 **Needs the owner:** the admin price override (MVP pricing source 4) has no route in spec §7;
 `PUT /api/v1/providers/:id/models/:modelId/price` is proposed and not built. Three catalog defaults are
@@ -39,6 +39,13 @@ open to the owner too (Q-053: stale after 72 h, no automatic reviewer restore, b
 **Owner action needed for M1.2's exit:** "clean-VM setup reaches claimed" with real github.com
 needs your GitHub account and a public DNS name. The real tunnel on your VPS is the `front`
 variant's test. Everything is built and tested against a fake GitHub.
+
+### Landed this session (2026-12-07, WP 1-44 eval harness v0)
+
+- **Built:** `packages/evals`: 25 labelled fixtures run through the real pipeline steps and the real turn runner with a scripted model and everything else in memory; the fixtures' own expectations; **invariants that hold of anything published**; precision and recall over the
+  seeded defects with a gate of 1.0 over what the design promises and zero violations; two known limits shown and scored, not gated; `pnpm eval` for the scorecard. It is part of `pnpm check`, so it is a required check.
+- **Not yet:** a real model in the loop (measured after v1), a growing corpus (every new kind of failure gets a fixture first).
+- **Open question:** Q-079.
 
 ### Landed this session (2026-12-07, WP 1-43 settings and the reviewer)
 
@@ -1388,6 +1395,16 @@ while `AGENTS.md` and `decisions/README.md` say to supersede; the status list ha
   v1.1/v1.2, with a critical path and per-milestone exit evidence.
 
 ## Verified this session (2026-12-06)
+
+**WP 1-44 locally (2026-12-07):**
+
+- `pnpm check` exited 0: typecheck (the server and the web app), Biome, dependency rules (448 modules, 0 violations),
+  licences, 1572 unit tests (44 of them the eval and its checker), and 411 integration tests. The image builds with the new workspace package: 229,105,664 bytes (limit 250,000,000), and the package is not in it.
+- **The eval:** 25 fixtures; gated precision 100.0% and recall 100.0% (24 fixtures); with the two known limits, 94.4% and 94.4%; 0 invariant violations. Each fixture ran through the real fetch, plan, prompt, juror, ground, and publish steps under the real runner.
+- Unit tests of the checker itself (the scoring with its tolerance and its single claim of a defect, a property that posting exactly the seeded defects scores perfectly, the totals with and without known limits, the scorecard, **every invariant flagging its violation** and passing the legitimate cases such as an at sign inside code, and the expectation messages).
+- **Six deliberate breaks of the real code each failed the eval, and the sources are restored:** forbidden content (links, markup) no longer dropped; a mention no longer broken; a finding whose evidence is not found kept; a partial review's clean wording not limited to what was read; dismissed findings not held back; block delimiters in a diff not neutralised.
+  **Two of them were not caught at first** (the partial-wording one and the delimiter one): each exposed a gap in a fixture's expectations, which was closed, and then they were caught. A fixture that was testing two things at once was also made to test one.
+- **Not verified:** a real model (the answers are scripted), the pipeline's behaviour on real pull requests.
 
 **WP 1-43 locally (2026-12-07):**
 
